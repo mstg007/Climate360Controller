@@ -1,0 +1,75 @@
+import AppIntents
+
+enum IntentSide: String, AppEnum { case left, right
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Bed side")
+    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [.left: "Left", .right: "Right"]
+    var bedSide: BedSide { self == .left ? .left : .right }
+}
+enum IntentClimateMode: String, AppEnum { case off, cool, warm
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Temperature mode")
+    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [.off: "Off", .cool: "Cool", .warm: "Warm"]
+    var mode: ClimateMode { ClimateMode(rawValue: rawValue)! }
+}
+enum IntentIntensity: String, AppEnum { case off, low, medium, high
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Intensity")
+    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [.off: "Off", .low: "Low", .medium: "Medium", .high: "High"]
+    var level: Intensity { Intensity(rawValue: rawValue)! }
+}
+enum IntentPreset: String, AppEnum { case flat, zeroG, snore
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Bed preset")
+    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [.flat: "Flat", .zeroG: "Zero Gravity", .snore: "Snore"]
+    var preset: BedPreset { switch self { case .flat: .flat; case .zeroG: .zeroG; case .snore: .snore } }
+}
+struct SetBedTemperatureIntent: AppIntent {
+    static var title: LocalizedStringResource = "Set Bed Temperature"
+    @Parameter(title: "Side") var side: IntentSide
+    @Parameter(title: "Mode") var mode: IntentClimateMode
+    @Parameter(title: "Intensity") var intensity: IntentIntensity
+    func perform() async throws -> some IntentResult {
+        await BedBluetoothManager.shared.setClimate(side.bedSide, mode: mode.mode, intensity: intensity.level)
+        return .result()
+    }
+}
+struct SetFootWarmerIntent: AppIntent {
+    static var title: LocalizedStringResource = "Set Foot Warmer"
+    @Parameter(title: "Side") var side: IntentSide
+    @Parameter(title: "Intensity") var intensity: IntentIntensity
+    func perform() async throws -> some IntentResult {
+        await BedBluetoothManager.shared.setFootWarmer(side.bedSide, intensity.level)
+        return .result()
+    }
+}
+struct SetSleepNumberIntent: AppIntent {
+    static var title: LocalizedStringResource = "Set Sleep Number"
+    @Parameter(title: "Side") var side: IntentSide
+    @Parameter(title: "Number") var target: Int
+    func perform() async throws -> some IntentResult {
+        await BedBluetoothManager.shared.setFirmness(side.bedSide, target)
+        return .result()
+    }
+}
+struct SetBedPresetIntent: AppIntent {
+    static var title: LocalizedStringResource = "Set Bed Preset"
+    @Parameter(title: "Side") var side: IntentSide
+    @Parameter(title: "Preset") var preset: IntentPreset
+    func perform() async throws -> some IntentResult {
+        await BedBluetoothManager.shared.preset(side.bedSide, preset.preset)
+        return .result()
+    }
+}
+struct ToggleUnderBedLightIntent: AppIntent {
+    static var title: LocalizedStringResource = "Set Under Bed Light"
+    @Parameter(title: "Level") var level: IntentIntensity
+    func perform() async throws -> some IntentResult {
+        await BedBluetoothManager.shared.light(level.level)
+        return .result()
+    }
+}
+struct RebalanceFirmnessIntent: AppIntent {
+    static var title: LocalizedStringResource = "Re-Balance Bed Firmness"
+    @Parameter(title: "Side") var side: IntentSide
+    func perform() async throws -> some IntentResult {
+        await PressureRebalanceScheduler.shared.rebalanceNow(side.bedSide)
+        return .result()
+    }
+}

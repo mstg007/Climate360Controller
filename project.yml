@@ -1,0 +1,43 @@
+name: Climate360Controller
+options:
+  bundleIdPrefix: local.climate360
+targets:
+  Climate360Controller:
+    type: application
+    platform: iOS
+    deploymentTarget: '17.0'
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+          - Climate360Controller.entitlements
+      - path: CoreBLE
+      - path: Models
+      - path: Services
+      - path: Intents
+      - path: Views
+    dependencies:
+      - target: Climate360WatchApp
+        embed: true
+    settings:
+      base:
+        SWIFT_VERSION: '5.0'
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/Climate360Controller.entitlements
+        TARGETED_DEVICE_FAMILY: '1,2'
+  Climate360WatchApp:
+    type: application
+    platform: watchOS
+    deploymentTarget: '10.0'
+    sources:
+      - path: Watch
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        SWIFT_VERSION: '5.0'
+        PRODUCT_BUNDLE_IDENTIFIER: local.climate360.Climate360Controller.watchkitapp
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Watch/Info.plist
+        TARGETED_DEVICE_FAMILY: '4'
