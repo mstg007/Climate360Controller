@@ -11,12 +11,18 @@ enum BergerPalette {
 
 #if os(iOS)
 extension View {
+    @ViewBuilder
     func bergerFormStyle() -> some View {
-        self
-            .scrollContentBackground(.hidden)
-            .background(BergerPalette.black)
-            .listRowBackground(BergerPalette.card)
-            .tint(BergerPalette.amber)
+        if #available(iOS 16.0, *) {
+            self.scrollContentBackground(.hidden)
+                .background(BergerPalette.black)
+                .listRowBackground(BergerPalette.card)
+                .tint(BergerPalette.amber)
+        } else {
+            self.background(BergerPalette.black)
+                .listRowBackground(BergerPalette.card)
+                .tint(BergerPalette.amber)
+        }
     }
 }
 #endif
