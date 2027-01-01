@@ -13,9 +13,10 @@ struct MainTabView: View {
         }
         .safeAreaInset(edge: .top) {
             HStack {
+                Text("Berger Climate360").font(.headline)
+                Spacer()
                 Circle().fill(bed.connected ? .green : .orange).frame(width: 8, height: 8)
                 Text(bed.connected ? "Connected" : (bed.hasSavedBed ? "Reconnecting..." : bed.status)).font(.caption)
-                Spacer()
                 if !bed.hasSavedBed && !bed.connected { Button("Scan") { bed.scan() }.font(.caption) }
             }
             .padding(.horizontal).padding(.vertical, 8)

@@ -1,0 +1,12 @@
+{
+  "name": "Berger Climate360",
+  "short_name": "Berger Climate360",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#062338",
+  "theme_color": "#062338",
+  "icons": [
+    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}
