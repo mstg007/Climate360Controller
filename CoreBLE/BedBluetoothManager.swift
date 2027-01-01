@@ -216,6 +216,14 @@ import Combine
                 preview.known = true
                 preview.footKnown = true
             }
+            if parts.first == "ACTS", parts.count > 3 {
+                if parts[2] == "head" { preview.head = Int(parts[3]) }
+                if parts[2] == "foot" { preview.footPosition = Int(parts[3]) }
+            }
+            if parts.first == "ACSP" {
+                preview.head = parts[2] == "flat" ? 0 : nil
+                preview.footPosition = parts[2] == "flat" ? 0 : nil
+            }
             if ["THMS", "CLMS"].contains(parts[0]) {
                 let raw = parts[2]
                 preview.mode = raw == "off" ? .off : raw.hasPrefix("heating") ? .warm : .cool

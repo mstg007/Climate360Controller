@@ -59,3 +59,17 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;f
 .stage-bar{height:12px;margin:12px 0}.reading,.visual-card p{margin:8px 0;color:var(--muted)}
 @media(max-width:620px){.visual-grid{grid-template-columns:1fr}.visual-actions button,.visual-card > button{min-height:64px;font-size:1.15rem}.visual-card h2{font-size:1.5rem}.number-ring{width:160px;height:160px}}
 .timeline-guide{display:flex;justify-content:space-between;gap:6px;color:var(--accent);font-size:.8rem;border-bottom:2px solid var(--line);padding:8px 0;margin-bottom:10px}
+.side-columns{display:grid;grid-template-columns:1fr;gap:16px}
+.side-column{min-width:0;display:flex;flex-direction:column;gap:14px}
+.side-header{font-size:1.55rem;color:var(--accent);margin:4px 0;padding:14px 18px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.shared-bed{margin:0 0 18px}.shared-bed .connection-line{display:flex;margin:8px 0 16px}
+.side-column .visual-card{min-width:0}.side-column .visual-actions button{min-height:56px;flex:1 1 70px;font-size:1rem}
+.side-column .visual-actions{gap:6px}.side-column .number-ring{width:150px;height:150px}
+.timer-pills button{min-height:42px!important;font-size:.9rem!important}.timer-pills button.active{border-color:var(--accent);color:var(--accent)}
+.large-readout{font-size:1.55rem;display:block;min-height:36px;text-transform:capitalize}
+#bedOverview>.side-switch,#bedOverview>.bed-hero{display:none}
+@media(min-width:768px){
+ body{max-width:1500px}
+ .tabbar{width:min(100%,1500px)}
+ .side-columns{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+}

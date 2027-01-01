@@ -9,6 +9,8 @@ struct SideVisualState {
     var known = false
     var footKnown = false
     var tempKnown = false
+    var head: Int?
+    var footPosition: Int?
 }
 
 struct BedVisualState {

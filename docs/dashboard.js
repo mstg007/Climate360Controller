@@ -1,177 +1,219 @@
-/* Inline Smart Bed dashboard. Values are marked as targets unless reported by the bed. */
-const tabs=[...document.querySelectorAll("[data-tab]")];
-const preview={left:{mode:"off",level:"off",foot:"off",footEnd:0,known:false},right:{mode:"off",level:"off",foot:"off",footEnd:0,known:false},light:null,head:null,baseFoot:null,checked:0};
-let selectedSide="left";
-const sideState=()=>preview[selectedSide];
+const tabButtons=[...document.querySelectorAll("[data-tab]")];
 function showPage(name){
   document.querySelectorAll("[data-page]").forEach(p=>p.hidden=p.dataset.page!==name);
-  tabs.forEach(t=>{if(t.dataset.tab===name)t.setAttribute("aria-current","page");else t.removeAttribute("aria-current");});
+  tabButtons.forEach(t=>{if(t.dataset.tab===name)t.setAttribute("aria-current","page");else t.removeAttribute("aria-current")});
   if(name==="settings") document.querySelector('[data-page="settings"]').append($("message"));
-  else $("bedOverview").append($("message"));
+  else $("sharedBed").append($("message"));
   window.scrollTo(0,0);
 }
-tabs.forEach(t=>t.onclick=()=>showPage(t.dataset.tab));
-const details=$("bedDetails");
-const bluetooth=[...details.querySelectorAll(":scope > section")].find(s=>s.querySelector("h2")?.textContent==="Bluetooth");
+tabButtons.forEach(t=>t.onclick=()=>showPage(t.dataset.tab));
+const detailRoot=$("bedDetails");
+const bluetooth=[...detailRoot.querySelectorAll(":scope > section")].find(s=>s.querySelector("h2")?.textContent==="Bluetooth");
 document.querySelector('[data-page="settings"]').prepend(bluetooth);
-details.hidden=true;
+detailRoot.hidden=true;
 $("quickSettings").onclick=()=>showPage("settings");
 $("quickConnect").onclick=connect;
-$("bedOverview").append($("message"));
-$("detailSides").append(document.querySelector(".side-switch").cloneNode(true));
-function selectSide(side){
-  selectedSide=side;
-  document.querySelectorAll("[data-side]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.side===side)));
-  document.querySelectorAll("[data-select-side]").forEach(b=>b.classList.toggle("selected",b.dataset.selectSide===side));
-  document.querySelector(".left-half").classList.toggle("muted",side!=="left");
-  document.querySelector(".right-half").classList.toggle("muted",side!=="right");
-  $("baseSide").value=side; render();
+const sideUI={left:{mode:"off",level:"off",foot:"off",footEnd:0,tempKnown:false,footKnown:false,reading:null,head:null,footPosition:null},right:{mode:"off",level:"off",foot:"off",footEnd:0,tempKnown:false,footKnown:false,reading:null,head:null,footPosition:null}};
+const timerState={left:{core:120,foot:120},right:{core:120,foot:120}};
+const favorites=store.get("firmnessFavorites",{left:[35,60],right:[35,60]});
+let lastLight=null,lastChecked=0,wasConnected=false;
+function el(tag,cls,textValue){
+  const result=document.createElement(tag);result.className=cls;
+  if(textValue!==undefined)result.textContent=textValue;
+  return result;
 }
-document.querySelectorAll("[data-side]").forEach(b=>b.onclick=()=>selectSide(b.dataset.side));
-document.querySelectorAll("[data-select-side]").forEach(b=>b.onclick=()=>selectSide(b.dataset.selectSide));
-$("backToBed").onclick=()=>showPage("bed");
-const sendUI=(key,...args)=>send(key,...args).catch(fail);
-function btn(label,fn,cls=""){const b=button(label,fn,cls);return b;}
-function row(...items){const el=document.createElement("div");el.className="visual-actions";el.append(...items);return el;}
-function node(tag,cls,html){const el=document.createElement(tag);el.className=cls;el.innerHTML=html;return el;}
-function card(title,art){
-  const el=node("section","visual-card","<h2>"+title+"</h2>"+art);
-  $("controlTiles").append(el);return el;
+function action(label,handler,cls=""){const b=button(label,handler,cls);b.type="button";return b;}
+function actions(...buttons){const r=el("div","visual-actions");r.append(...buttons);return r;}
+function card(parent,title){
+  const c=el("section","visual-card");c.append(el("h2","",title));parent.append(c);return c;
 }
-const profile='<svg class="profile-art" viewBox="0 0 240 92" role="img" aria-label="Mattress side profile"><path class="bed-frame" d="M12 67H228V77H12Z"/><path class="profile-mattress" d="M12 50H228V64H12Z"/></svg>';
-function mattress(cls){return '<svg class="mattress-art '+cls+'" viewBox="0 0 220 112" role="img" aria-label="Mattress zone preview"><path class="bed-frame" d="M14 53 143 19 207 57 207 70 76 105 14 66Z"/><path class="mattress-top" d="M14 48 143 14 207 52 76 88Z"/><path class="mattress-seam" d="M45 67 174 33"/><path class="foot-glow" d="M54 73 179 39 207 52 76 88Z"/><path class="under-glow" d="M17 68 76 105 207 70" fill="none" stroke-width="5" stroke-linecap="round"/></svg>';}
-$("controlTiles").className="visual-grid";$("controlTiles").replaceChildren();
-const firmnessCard=card("Sleep Number",'<div class="number-ring"><strong id="liveNumber">—</strong><span>Target</span></div>');
-function setTarget(value){
-  targets[selectedSide]=Math.max(5,Math.min(100,value));store.set("targets",targets);
-  sendUI("PSNS",selectedSide,targets[selectedSide]);render();
-}
-firmnessCard.append(row(btn("−5 Softer",()=>setTarget(targets[selectedSide]-5)),btn("+5 Firmer",()=>setTarget(targets[selectedSide]+5))));
-firmnessCard.append(node("p","reading","<span id='liveFirmness'>Bed reading unavailable</span>"));
-const baseCard=card("Adjustable Base",profile+'<p id="baseReading">Position not reported</p>');
-const presetButtons=[["Flat","flat"],["Zero G","zero_g"],["Snore","snore"],["Read","read"],["Watch TV","watch_tv"]]
-  .map(([label,value])=>btn(label,()=>sendUI("ACSP",selectedSide,value,0)));
-baseCard.append(row(...presetButtons));
-baseCard.append(row(btn("Save favorite",()=>{store.set("baseFavorite",{head:preview.head,foot:preview.baseFoot});message("Position saved.");}),btn("Favorite",()=>{
-  const fav=store.get("baseFavorite",null);
-  if(!fav || fav.head===null || fav.foot===null){message("No known position saved.");return;}
-  sendUI("ACTS",selectedSide,"head",fav.head);sendUI("ACTS",selectedSide,"foot",fav.foot);
-})));
-for(const part of ["head","foot"]){
-  const buttons=["Up","Down"].map((direction,i)=>{
-    const b=btn(part+" "+direction,()=>{},"move");
-    let held=false;
-    b.addEventListener("pointerdown",e=>{held=true;b.setPointerCapture(e.pointerId);sendUI("ACTS",selectedSide,part,i?0:100);});
-    for(const event of ["pointerup","pointercancel","lostpointercapture"]) b.addEventListener(event,()=>{if(held){held=false;stop();}});
-    return b;
-  });
-  baseCard.append(row(...buttons));
-}
-baseCard.append(btn("Stop movement",stop,"danger"));
-const footCard=card("Foot Warming",mattress("foot-preview")+'<div class="level-bars foot-bars"><i></i><i></i><i></i></div><p id="footReading">No confirmed setting</p>');
-function footLevel(level){sendUI("FWTS",selectedSide,level,level==="off"?0:120);}
-footCard.append(row(btn("− Cooler",()=>footLevel(levels[Math.max(0,levels.indexOf(sideState().foot)-1)])),btn("+ Warmer",()=>footLevel(levels[Math.min(3,levels.indexOf(sideState().foot)+1)]))));
-footCard.append(row(...levels.map(l=>btn(l==="medium"?"Med":l,()=>footLevel(l)))));
-const tempCard=card("Temperature",'<div class="temperature-bars"><div class="level-bars cool-bars"><i></i><i></i><i></i></div><div class="level-bars warm-bars"><i></i><i></i><i></i></div></div><p id="tempReading">No confirmed setting</p>');
-function temperature(mode,level){
-  if(mode!=="off" && !backend[selectedSide]){fail(Error("Thermal module not identified."));return;}
-  if(mode==="warm" && backend[selectedSide]!=="heidi"){fail(Error("Heating unavailable."));return;}
-  const key=backend[selectedSide]==="frosty"?"CLMS":"THMS";
+function sendUI(key,...args){return send(key,...args).catch(fail);}
+function thermal(side,mode,level){
+  if(mode!=="off"&&!backend[side]){fail(Error("Thermal module not identified for "+side));return}
+  if(mode==="warm"&&backend[side]!=="heidi"){fail(Error("Heating unavailable for this side"));return}
   const raw=mode==="off"?"off":(mode==="warm"?"heating_push_":"cooling_pull_")+(level==="medium"?"med":level);
-  sendUI(key,selectedSide,raw,mode==="off"?0:120);
+  sendUI(backend[side]==="frosty"?"CLMS":"THMS",side,raw,mode==="off"?0:timerState[side].core);
 }
-tempCard.append(row(...["cool","warm","off"].map(m=>btn(m,()=>temperature(m,sideState().level==="off"?"low":sideState().level),"temp-"+m))));
-tempCard.append(row(btn("− Intensity",()=>temperature(sideState().mode,levels[Math.max(1,levels.indexOf(sideState().level)-1)])),btn("+ Intensity",()=>temperature(sideState().mode,levels[Math.min(3,levels.indexOf(sideState().level)+1)]))));
-const lightCard=card("Under-Bed Lighting",mattress("light-preview")+'<p id="lightReading">No confirmed setting</p>');
-lightCard.append(row(...levels.map(l=>btn(l==="medium"?"Med":l,()=>sendUI("UBLS",l,l==="off"?0:15)))));
-const pressureCard=card("Responsive Air",'<p id="pressureReading" class="status-badge">Off</p><p>Local overnight re-balance</p>');
-const pressureToggle=btn("Enable",()=>{$("pressure").checked=!$("pressure").checked;$("pressure").dispatchEvent(new Event("change",{bubbles:true}));});
-pressureToggle.setAttribute("role","switch");pressureCard.append(pressureToggle,btn("Re-Balance Now",()=>sides.forEach(s=>rebalance(s))));
-$("pressure").addEventListener("change",render);
-function updateProfile(){
-  const svg=baseCard.querySelector("svg");
-  const head=preview.head??0,foot=preview.baseFoot??0;
-  const hy=50-head*.30,fy=50-foot*.25;
-  svg.querySelector(".profile-mattress").setAttribute("d","M12 "+hy+" L75 50 H165 L228 "+fy+" L228 "+(fy+13)+" L165 64 H75 L12 "+(hy+13)+"Z");
-  $("baseReading").textContent=preview.head===null||preview.baseFoot===null?"Position not reported · flat preview":"Last commanded position";
+function footCommand(side,level){sendUI("FWTS",side,level,level==="off"?0:timerState[side].foot);}
+function setFirm(side,value){
+  targets[side]=Math.min(100,Math.max(5,value));store.set("targets",targets);
+  sendUI("PSNS",side,targets[side]);render();
+}
+function mattress(cls){
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 220 112");svg.setAttribute("class","mattress-art "+cls);
+  svg.setAttribute("role","img");svg.setAttribute("aria-label","Mattress zone preview");
+  for(const [pathClass,d] of [["bed-frame","M14 53 143 19 207 57 207 70 76 105 14 66Z"],["mattress-top","M14 48 143 14 207 52 76 88Z"],["foot-glow","M54 73 179 39 207 52 76 88Z"],["under-glow","M17 68 76 105 207 70"]]){
+    const path=document.createElementNS("http://www.w3.org/2000/svg","path");
+    path.setAttribute("class",pathClass);path.setAttribute("d",d);svg.append(path);
+  }
+  return svg;
+}
+function profile(){
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 240 92");svg.setAttribute("class","profile-art");svg.setAttribute("role","img");
+  svg.setAttribute("aria-label","Side position preview");
+  for(const [cls,d] of [["bed-frame","M12 67H228V77H12Z"],["profile-mattress","M12 50H228V64H12Z"]]){
+    const path=document.createElementNS("http://www.w3.org/2000/svg","path");
+    path.setAttribute("class",cls);path.setAttribute("d",d);svg.append(path);
+  }
+  return svg;
+}
+function levelBars(cls){
+  const bar=el("div","level-bars "+cls);
+  for(let n=0;n<3;n++)bar.append(el("i",""));return bar;
+}
+function timerPills(side,kind,values){
+  const r=actions(...values.map(minutes=>action(minutes/60+"h",()=>{timerState[side][kind]=minutes;render();})));
+  r.classList.add("timer-pills");r.dataset.side=side;r.dataset.kind=kind;
+  for(let i=0;i<values.length;i++)r.children[i].dataset.minutes=values[i];
+  return r;
+}
+const originalStatus=$("status"),originalConnect=$("quickConnect");
+const originalMessage=$("message");
+const overview=$("bedOverview"),grid=$("controlTiles");
+overview.querySelector(".bed-hero").hidden=true;
+overview.querySelector(".side-switch").hidden=true;
+const shared=el("section","visual-card shared-bed");shared.id="sharedBed";
+shared.append(el("h2","","Shared Bed Controls"));
+const connection=el("div","connection-line");connection.append(originalStatus,originalConnect);shared.append(connection);
+shared.append(el("h3","","Under-Bed Lighting"));
+const lightPreview=mattress("light-preview");shared.append(lightPreview);
+const lightLabel=el("p","", "No confirmed light setting");lightLabel.id="lightReading";shared.append(lightLabel);
+shared.append(actions(...levels.map(l=>action(l==="medium"?"Med":l,()=>sendUI("UBLS",l,l==="off"?0:15)))));
+shared.append(actions(
+  action("All Flat & Off",()=>{
+    stop();
+    for(const side of sides){thermal(side,"off","off");footCommand(side,"off");sendUI("ACSP",side,"flat",0)}
+    sendUI("UBLS","off",0);
+  },"danger"),
+  action("Start Overnight Routine",()=>{
+    if(!steps.length){message("Add an overnight step in Routines first.");return}
+    scheduleEnabled=true;$("scheduleEnabled").checked=true;store.set("scheduleEnabled",true);
+    const ordered=[...steps].sort((a,b)=>((Number(a.time.slice(0,2))*60+Number(a.time.slice(3))+360)%1440)-((Number(b.time.slice(0,2))*60+Number(b.time.slice(3))+360)%1440));
+    const first=ordered[0].time;
+    for(const step of ordered.filter(s=>s.time===first)){thermal(step.side,step.mode,step.level);footCommand(step.side,step.foot)}
+    message("Overnight routine enabled. Keep the control page active for later steps.");
+  })
+));
+shared.append(originalMessage);
+overview.insertBefore(shared,grid);
+overview.querySelector(".connection-line")?.remove();
+grid.className="side-columns";grid.replaceChildren();
+for(const side of sides){
+  const column=el("div","side-column");column.id="column-"+side;
+  column.append(el("h2","side-header",side==="left"?"RIC • Left Side":"ANNA • Right Side"));
+  grid.append(column);
+  const firm=card(column,"Sleep Number Firmness");
+  const ring=el("div","number-ring");ring.append(el("strong","firm-number","50"),el("span","","Target"));
+  firm.append(ring,el("p","firm-reading","Last sent target"));
+  firm.append(actions(action("−5 Softer",()=>setFirm(side,targets[side]-5)),action("+5 Firmer",()=>setFirm(side,targets[side]+5))));
+  firm.append(actions(...[0,1].map(n=>action("Favorite "+(n+1),()=>setFirm(side,favorites[side][n])))));
+  firm.append(actions(...[0,1].map(n=>action("Save "+(n+1),()=>{favorites[side][n]=targets[side];store.set("firmnessFavorites",favorites);message("Favorite saved for "+side+".")}))));
+  const temp=card(column,"Core Temperature");
+  temp.append(el("strong","large-readout temp-reading","No confirmed setting"),levelBars("cool-bars"),levelBars("warm-bars"));
+  temp.append(actions(...["cool","warm","off"].map(mode=>action(mode[0].toUpperCase()+mode.slice(1),()=>thermal(side,mode,mode==="off"?"off":"low"),"temp-"+mode))));
+  temp.append(actions(...["low","medium","high"].map(level=>action(level==="medium"?"Med":level,()=>{
+    const mode=sideUI[side].mode;
+    if(mode==="off"){message("Choose Cool or Warm first.");return}thermal(side,mode,level);
+  }))));
+  temp.append(el("p","timer-label","Auto-off timer"),timerPills(side,"core",[60,120,240,480]));
+  const foot=card(column,"Foot Warming");
+  foot.append(mattress("foot-preview"),levelBars("foot-bars"),el("p","foot-reading","No confirmed setting"));
+  foot.append(actions(...levels.map(level=>action(level==="medium"?"Med":level,()=>footCommand(side,level)))));
+  foot.append(el("p","timer-label","Auto-off timer"),timerPills(side,"foot",[60,120,240,360]));
+  const base=card(column,"Side Position & Elevation");
+  base.append(profile(),el("p","base-reading","Position not reported"));
+  base.append(actions(...[["Flat","flat"],["Zero G","zero_g"],["Snore","snore"]].map(([label,value])=>action(label,()=>sendUI("ACSP",side,value,0)))));
+  for(const part of ["head","foot"]){
+    const row=actions(...["Up","Down"].map((direction,i)=>{
+      const b=action(part+" "+direction,()=>{},"move");
+      let held=false;
+      b.addEventListener("pointerdown",event=>{held=true;b.setPointerCapture(event.pointerId);sendUI("ACTS",side,part,i?0:100)});
+      for(const name of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(name,()=>{if(held){held=false;stop()}});
+      return b;
+    }));base.append(row);
+  }
+  base.append(action("Stop movement",stop,"danger"));
+  const responsive=card(column,"Responsive Air");
+  responsive.append(el("p","status-badge pressure-reading","Off"));
+  const toggle=action("Turn On",()=>{
+    pressureSides[side]=!pressureSides[side];store.set("pressureSides",pressureSides);
+    pressure=pressureSides.left||pressureSides.right;
+    $("pressure").checked=pressure;store.set("pressure",pressure);render();
+  });
+  toggle.setAttribute("role","switch");toggle.classList.add("pressure-switch");
+  responsive.append(toggle,action("Re-Balance Now",()=>rebalance(side)));
 }
 function render(){
-  if(!$("liveNumber")) return;
-  if(wasReady && !ready){
-    for(const side of sides) Object.assign(preview[side],{mode:"off",level:"off",foot:"off",footEnd:0,footKnown:false,tempKnown:false,reading:null});
-    preview.light=null;preview.head=null;preview.baseFoot=null;preview.checked=0;
+  const now=Date.now();
+  if(wasConnected&&!ready){
+    for(const side of sides)Object.assign(sideUI[side],{mode:"off",level:"off",foot:"off",footEnd:0,tempKnown:false,footKnown:false,reading:null,head:null,footPosition:null});
+    lastLight=null;lastChecked=0;
   }
-  wasReady=ready;
-  document.querySelectorAll("[data-select-side]").forEach(b=>b.textContent=targets[b.dataset.selectSide]);
-  $("liveNumber").textContent=targets[selectedSide];
-  const s=sideState(),now=Date.now();
-  $("liveFirmness").textContent=s.reading==null?"Bed reading unavailable":"Bed target "+s.reading;
-  footCard.querySelector(".foot-preview").style.setProperty("--heat",String(levels.indexOf(s.foot)/3));
-  footCard.querySelectorAll(".foot-bars i").forEach((el,i)=>el.classList.toggle("lit",i<levels.indexOf(s.foot)));
-  const mins=Math.max(0,Math.ceil((s.footEnd-now)/60000));
-  $("footReading").textContent=s.footKnown?"Last confirmed "+s.foot+(mins?" · "+mins+" min remaining":s.footEnd?" · timer elapsed":""):"No confirmed setting";
-  for(const mode of ["cool","warm"]) tempCard.querySelectorAll("."+mode+"-bars i").forEach((el,i)=>el.classList.toggle("lit",s.mode===mode && i<levels.indexOf(s.level)));
-  $("tempReading").textContent=s.tempKnown?"Last confirmed "+s.mode+" · "+s.level:"No confirmed setting";
-  lightCard.querySelector(".light-preview").style.setProperty("--light",String(Math.max(0,levels.indexOf(preview.light))/3));
-  $("lightReading").textContent=preview.light?"Last confirmed "+preview.light:"No confirmed setting";
-  pressureToggle.textContent=$("pressure").checked?"Turn Off":"Turn On";
-  pressureToggle.setAttribute("aria-checked",String($("pressure").checked));
-  const age=preview.checked?Math.floor((now-preview.checked)/60000):null;
-  $("pressureReading").textContent=$("pressure").checked?"Active · "+(age===null?"Not checked yet":age===0?"Checked just now":"Last checked "+age+"m ago"):"Off";
-  $("quickConnect").textContent=ready?"Connected":"Connect bed";$("quickConnect").disabled=ready;
-  updateProfile();
+  wasConnected=ready;
+  originalConnect.textContent=ready?"Connected":"Connect bed";originalConnect.disabled=ready;
+  originalStatus.textContent=ready?"Connected to Smart bed 00CB2E":"Reconnecting…";
+  originalStatus.classList.toggle("connected",ready);
+  for(const side of sides){
+    const root=$("column-"+side),s=sideUI[side];
+    root.querySelector(".firm-number").textContent=targets[side];
+    root.querySelector(".firm-reading").textContent=s.reading==null?"Last sent target: "+targets[side]:"Bed-reported target: "+s.reading;
+    root.querySelector(".temp-reading").textContent=s.tempKnown?s.mode+" · "+s.level:"No confirmed setting";
+    for(const mode of ["cool","warm"])root.querySelectorAll("."+mode+"-bars i").forEach((bar,i)=>bar.classList.toggle("lit",s.mode===mode&&i<levels.indexOf(s.level)));
+    root.querySelector(".foot-preview").style.setProperty("--heat",String(levels.indexOf(s.foot)/3));
+    root.querySelectorAll(".foot-bars i").forEach((bar,i)=>bar.classList.toggle("lit",i<levels.indexOf(s.foot)));
+    const mins=Math.max(0,Math.ceil((s.footEnd-now)/60000));
+    root.querySelector(".foot-reading").textContent=s.footKnown?"Last confirmed: "+s.foot+(mins?" · "+mins+" min remaining (estimate)":""):"No confirmed setting";
+    for(const group of root.querySelectorAll(".timer-pills"))for(const b of group.children)b.classList.toggle("active",Number(b.dataset.minutes)===timerState[side][group.dataset.kind]);
+    const h=s.head??0,f=s.footPosition??0,svg=root.querySelector(".profile-art");
+    svg.querySelector(".profile-mattress").setAttribute("d","M12 "+(50-h*.3)+" L75 50 H165 L228 "+(50-f*.25)+" L228 "+(63-f*.25)+" L165 64 H75 L12 "+(63-h*.3)+"Z");
+    root.querySelector(".base-reading").textContent=s.head==null||s.footPosition==null?"Position not reported":"Last commanded position";
+    const on=Boolean(pressureSides[side]);
+    root.querySelector(".pressure-reading").textContent=on?"Active · "+(lastChecked?Math.floor((now-lastChecked)/60000)+"m since check":"No check yet"):"Off";
+    const switcher=root.querySelector(".pressure-switch");switcher.textContent=on?"Turn Off":"Turn On";switcher.setAttribute("aria-checked",String(on));
+  }
+  lightPreview.style.setProperty("--light",String(Math.max(0,levels.indexOf(lastLight))/3));
+  lightLabel.textContent=lastLight?"Last confirmed: "+lastLight:"No confirmed light setting";
 }
 document.addEventListener("bed-reply",({detail:{text,reply}})=>{
-  if(!reply.startsWith("PASS:")) return;
+  if(!reply.startsWith("PASS:"))return;
   const [key,side,value,level,minutes]=text.split(" ");
-  if(key==="SNCG" && sides.includes(side)){
-    const vals=replyValues(reply);preview[side].reading=Number(vals[2]);preview.checked=Date.now();
-  }
+  if(key==="SNCG"&&sides.includes(side)){const values=replyValues(reply);sideUI[side].reading=Number(values[2]);lastChecked=Date.now()}
   if(sides.includes(side)){
-    const s=preview[side];
-    if(key==="FWTS"){s.foot=value;s.footKnown=true;s.footEnd=value==="off"?0:Date.now()+Number(level)*60000;}
-    if(key==="THMS"||key==="CLMS"){
-      s.mode=value==="off"?"off":value.startsWith("heating")?"warm":"cool";
-      s.level=value==="off"?"off":value.endsWith("med")?"medium":value.split("_").pop();s.tempKnown=true;
-    }
-    if(key==="ACTS"){if(value==="head")preview.head=Number(level);else preview.baseFoot=Number(level);}
-    if(key==="ACSP"){preview.head=value==="flat"?0:null;preview.baseFoot=value==="flat"?0:null;}
+    const state=sideUI[side];
+    if(key==="FWTS"){state.foot=value;state.footKnown=true;state.footEnd=value==="off"?0:Date.now()+Number(level)*60000}
+    if(key==="THMS"||key==="CLMS"){state.mode=value==="off"?"off":value.startsWith("heating")?"warm":"cool";state.level=value==="off"?"off":value.endsWith("med")?"medium":value.split("_").pop();state.tempKnown=true}
+    if(key==="ACTS"){if(value==="head")state.head=Number(level);else state.footPosition=Number(level)}
+    if(key==="ACSP"){state.head=value==="flat"?0:null;state.footPosition=value==="flat"?0:null}
   }
-  if(key==="UBLS")preview.light=side;
+  if(key==="UBLS")lastLight=side;
   render();
 });
 document.addEventListener("bridge-status",({detail:data})=>{
   for(const side of sides){
-    const s=data[side],p=preview[side];
-    p.mode=s.mode;p.level=s.level;p.foot=s.foot;
-    p.footEnd=Number(s.footEnd)*1000;
-    p.tempKnown=s.tempKnown;p.footKnown=s.footKnown;
-    p.reading=s.reading;
+    const incoming=data[side],state=sideUI[side];
+    state.mode=incoming.mode;state.level=incoming.level;state.foot=incoming.foot;
+    state.footEnd=Number(incoming.footEnd)*1000;
+    state.tempKnown=incoming.tempKnown;state.footKnown=incoming.footKnown;
+    state.reading=incoming.reading;state.head=incoming.head;state.footPosition=incoming.footPosition;
   }
-  preview.light=data.light;
-  preview.head=data.head;preview.baseFoot=data.baseFoot;
-  preview.checked=Number(data.checked)*1000;
-  render();
+  lastLight=data.light;lastChecked=Number(data.checked)*1000;render();
 });
-let wasReady=false;
-new MutationObserver(render).observe($("status"),{attributes:true,childList:true,subtree:true});
-setInterval(render,15000);
-selectSide("left");
 function renderTimeline(){
   const timeline=$("routineTimeline");timeline.replaceChildren();
+  const guide=el("div","timeline-guide");for(const textValue of ["☾ Bedtime","❄ Asleep","☀ Wake Up"])guide.append(el("span","",textValue));timeline.append(guide);
   const ordered=[...steps].sort((a,b)=>a.time.localeCompare(b.time));
-  const guide=node("div","timeline-guide","<span>☾ Bedtime</span><span>❄ Asleep</span><span>☀ Wake Up</span>");
-  timeline.append(guide);
-  if(!ordered.length){timeline.append(document.createTextNode("Add a schedule step to see your overnight timeline."));return;}
+  if(!ordered.length){timeline.append("Add a schedule step to see your overnight timeline.");return}
   for(const step of ordered){
-    const item=node("div","routine-step","");
-    const title=document.createElement("strong");title.textContent=step.time+" · "+step.side;
-    const description=document.createElement("p");
-    description.textContent=(step.foot!=="off"?"♨ Foot "+step.foot+" · ":"")+
-      (step.mode==="cool"?"❄ Cool":step.mode==="warm"?"☀ Warm":"Core off")+" · "+step.minutes+" min";
-    item.append(title,description);timeline.append(item);
+    const item=el("div","routine-step");
+    item.append(el("strong","",step.time+" · "+step.side));
+    item.append(el("p","",(step.foot!=="off"?"♨ Foot "+step.foot+" · ":"")+(step.mode==="cool"?"❄ Cool":step.mode==="warm"?"☀ Warm":"Core off")+" · "+step.minutes+" min"));
+    timeline.append(item);
   }
 }
 $("scheduleForm").addEventListener("submit",renderTimeline);
 $("scheduleList").addEventListener("click",renderTimeline);
-renderTimeline();
+document.addEventListener("connection-status",render);
+setInterval(render,30000);
+renderTimeline();render();

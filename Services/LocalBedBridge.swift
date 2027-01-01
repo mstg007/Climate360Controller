@@ -156,6 +156,7 @@ import Darwin
             ["mode": visual.mode.rawValue, "level": visual.intensity.rawValue, "foot": visual.foot.rawValue,
              "footEnd": visual.footUntil?.timeIntervalSince1970 ?? 0, "known": visual.known,
              "footKnown": visual.footKnown, "tempKnown": visual.tempKnown,
+             "head": visual.head as Any? ?? NSNull(), "footPosition": visual.footPosition as Any? ?? NSNull(),
              "reading": state.firmness.map { $0 as Any } ?? NSNull(),
              "backend": state.thermalBackend.map { $0 as Any } ?? NSNull()]
         }

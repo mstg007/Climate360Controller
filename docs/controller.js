@@ -14,6 +14,7 @@ const targets=store.get("targets",{left:50,right:50});
 const favorites=store.get("favorites",{left:50,right:50});
 let steps=store.get("steps",[]), scheduleEnabled=store.get("scheduleEnabled",false);
 let pressure=store.get("pressure",false), lastPoll=0, fired=new Set();
+let pressureSides=store.get("pressureSides",{left:pressure,right:pressure});
 let pressureSlot="";
 const logLines=[];
 function log(direction, detail){
@@ -24,6 +25,7 @@ function log(direction, detail){
 function message(text){$("message").textContent=text;}
 function status(text, connected=false){
   $("status").textContent=text; $("status").classList.toggle("connected",connected);
+  document.dispatchEvent(new Event("connection-status"));
 }
 function fail(error){message(error.message || String(error)); log("ERROR",error.message || String(error));}
 function invalidate(reason){
@@ -207,7 +209,7 @@ function climate(side,mode,level,minutes){
 }
 function foot(side,level,minutes){issue("FWTS",side,level,level==="off"?0:minutes);}
 function rebalance(side,automatic=false){
-  if(!ready || (automatic && Date.now()-lastAdjust[side]<1800000)) return;
+  if(!ready || (automatic && (!pressureSides[side] || Date.now()-lastAdjust[side]<1800000))) return;
   const target=Number(targets[side]);
   if(!Number.isInteger(target) || target<5 || target>100 || target%5) return;
   lastAdjust[side]=Date.now(); issue("PSNS",side,target);
