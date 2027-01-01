@@ -19,8 +19,8 @@ import Combine
         leftTarget = defaults.object(forKey: "rebalance.left") as? Int ?? 0
         rightTarget = defaults.object(forKey: "rebalance.right") as? Int ?? 0
         intervalHours = defaults.object(forKey: "rebalance.interval") as? Int ?? 2
-        leftEnabled = defaults.object(forKey: "rebalance.leftEnabled") as? Bool ?? enabled
-        rightEnabled = defaults.object(forKey: "rebalance.rightEnabled") as? Bool ?? enabled
+        leftEnabled = defaults.object(forKey: "rebalance.leftEnabled") as? Bool ?? defaults.bool(forKey: "rebalance.enabled")
+        rightEnabled = defaults.object(forKey: "rebalance.rightEnabled") as? Bool ?? defaults.bool(forKey: "rebalance.enabled")
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in Task { @MainActor in self?.tick() } }
     }
     func rebalanceNow(_ side: BedSide) {
