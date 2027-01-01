@@ -23,7 +23,7 @@ struct ScheduleBuilderView: View {
                 }.onDelete { scheduler.schedules.remove(atOffsets: $0) }
                 Button("Add routine") { scheduler.schedules.append(ClimateSchedule()) }
                 Text("Schedules run while the app is active. Keep Nightstand open overnight; iOS may suspend work after the app goes to the background.").font(.caption).foregroundStyle(.secondary)
-            }.navigationTitle("SmartTemp")
+            }.bergerFormStyle().navigationTitle("SmartTemp")
         }
     }
 }

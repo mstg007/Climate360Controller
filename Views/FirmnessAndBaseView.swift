@@ -31,15 +31,15 @@ struct FirmnessAndBaseView: View {
                 Section("Base movement · release to stop") {
                     HStack { hold("Head up", actuator: "head", up: true); hold("Head down", actuator: "head", up: false) }
                     HStack { hold("Foot up", actuator: "foot", up: true); hold("Foot down", actuator: "foot", up: false) }
-                    Button("STOP ALL") { bed.stopMovement() }.tint(.red).buttonStyle(.borderedProminent)
+                    Button("STOP ALL") { bed.stopMovement() }.tint(BergerPalette.warm).buttonStyle(.borderedProminent)
                 }
                 Section("Presets") { ForEach(BedPreset.allCases) { preset in Button(preset.title) { bed.preset(side, preset) } } }
                 Section("Under bed light") { Picker("Brightness", selection: $light) { ForEach(Intensity.allCases) { Text($0.rawValue.capitalized).tag($0) } }; Button("Apply light") { bed.light(light) } }
-            }.navigationTitle("Bed")
+            }.bergerFormStyle().navigationTitle("Bed")
         }
     }
     private func hold(_ title: String, actuator: String, up: Bool) -> some View {
-        Text(title).frame(maxWidth: .infinity, minHeight: 58).background(.gray.opacity(0.25), in: RoundedRectangle(cornerRadius: 12))
+        Text(title).frame(maxWidth: .infinity, minHeight: 58).background(BergerPalette.border, in: RoundedRectangle(cornerRadius: 12))
             .onLongPressGesture(minimumDuration: 0.05, maximumDistance: 40, pressing: { pressing in
                 if pressing { bed.move(side, actuator: actuator, up: up) } else { bed.stopMovement() }
             }, perform: {})

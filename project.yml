@@ -34,6 +34,7 @@ targets:
       - path: Watch
         excludes:
           - Info.plist
+      - path: Views/BergerPalette.swift
     dependencies:
       - target: Climate360WatchWidgets
         embed: true
@@ -53,6 +54,7 @@ targets:
         excludes:
           - Info.plist
       - path: Watch/WatchBridge.swift
+      - path: Views/BergerPalette.swift
     settings:
       base:
         SWIFT_VERSION: '5.0'

@@ -34,7 +34,7 @@ struct SleepInsightsView: View {
                     HStack { Text("BPM above baseline"); Spacer(); TextField("BPM", value: $health.heartRateAboveBaseline, format: .number).keyboardType(.decimalPad).frame(width: 65) }
                     Text("Watch wrist temperature is saved once per night, so it cannot drive a real-time overnight rule. HealthKit updates may arrive late.").font(.caption).foregroundStyle(.secondary)
                 }
-            }.navigationTitle("Sleep Insights")
+            }.bergerFormStyle().navigationTitle("Sleep Insights")
         }
     }
 }

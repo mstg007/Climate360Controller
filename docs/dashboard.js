@@ -101,7 +101,7 @@ for(const section of zoneCards){
     const group=document.createElement("div");group.className="segments";group.setAttribute("role","group");
     group.setAttribute("aria-label",select.closest("label").firstChild.textContent.trim());
     for(const option of select.options){
-      const b=document.createElement("button");b.type="button";b.textContent=option.textContent;
+      const b=document.createElement("button");b.type="button";b.textContent=option.textContent;b.dataset.value=option.value;
       b.onclick=()=>{select.value=option.value;select.dispatchEvent(new Event("change",{bubbles:true}));};group.append(b);
     }
     const refresh=()=>[...group.children].forEach((b,i)=>b.setAttribute("aria-pressed",String(select.options[i].selected)));

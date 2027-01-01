@@ -40,10 +40,11 @@ struct BedWidgetView: View {
             HStack { Text("Left").font(.caption2); control(.left, .cool, "snowflake"); control(.left, .warm, "flame"); control(.left, .rebalance, "arrow.triangle.2.circlepath") }
             HStack { Text("Right").font(.caption2); control(.right, .cool, "snowflake"); control(.right, .warm, "flame"); control(.right, .rebalance, "arrow.triangle.2.circlepath") }
             HStack { control(.left, .footWarm, "shoeprints.fill"); control(.right, .footWarm, "shoeprints.fill"); control(.left, .snore, "bed.double"); control(.right, .snore, "bed.double"); control(.left, .light, "lightbulb"); control(.left, .lightOff, "lightbulb.slash") }
-        }.containerBackground(.black, for: .widget)
+        }.containerBackground(BergerPalette.black, for: .widget)
     }
     private func control(_ side: WidgetBedSide, _ action: WidgetBedAction, _ symbol: String) -> some View {
         Button(intent: WidgetBedIntent(side, action)) { Image(systemName: symbol).font(.caption2) }.buttonStyle(.plain)
+            .tint(action == .cool ? BergerPalette.cool : action == .warm || action == .footWarm ? BergerPalette.warm : BergerPalette.amber)
             .accessibilityLabel("\(side.rawValue) \(action.rawValue)")
     }
 }

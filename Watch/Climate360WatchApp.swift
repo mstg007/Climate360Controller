@@ -12,17 +12,17 @@ struct WatchRemoteView: View {
         ScrollView {
             VStack(spacing: 7) {
                 Picker("Side", selection: $side) { Text("Left").tag("left"); Text("Right").tag("right") }
-                control("Cool", "cool", .blue)
-                control("Warm", "warm", .orange)
-                control("Foot Warm", "footWarm", .orange)
-                control("Foot Off", "footOff", .gray)
-                control("Re-Balance", "rebalance", .green)
-                control("Snore Elevation", "snore", .purple)
-                control("Light", "light", .yellow)
-                control("Light Off", "lightOff", .gray)
+                control("Cool", "cool", BergerPalette.cool)
+                control("Warm", "warm", BergerPalette.warm)
+                control("Foot Warm", "footWarm", BergerPalette.warm)
+                control("Foot Off", "footOff", BergerPalette.amber)
+                control("Re-Balance", "rebalance", BergerPalette.amber)
+                control("Snore Elevation", "snore", BergerPalette.amber)
+                control("Light", "light", BergerPalette.amber)
+                control("Light Off", "lightOff", BergerPalette.amber)
                 Text(bridge.status).font(.footnote).foregroundStyle(.secondary)
             }
-        }
+        }.background(BergerPalette.black).tint(BergerPalette.amber)
     }
     private func control(_ label: String, _ action: String, _ tint: Color) -> some View {
         Button(label) {

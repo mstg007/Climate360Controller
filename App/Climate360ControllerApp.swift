@@ -7,6 +7,6 @@ import SwiftUI
     @StateObject private var rebalance = PressureRebalanceScheduler.shared
     private let watchReceiver = WatchCommandReceiver.shared
     var body: some Scene {
-        WindowGroup { MainTabView().environmentObject(bed).environmentObject(scheduler).environmentObject(health).environmentObject(rebalance).preferredColorScheme(.dark) }
+        WindowGroup { MainTabView().environmentObject(bed).environmentObject(scheduler).environmentObject(health).environmentObject(rebalance).tint(BergerPalette.amber).background(BergerPalette.black).preferredColorScheme(.dark) }
     }
 }
