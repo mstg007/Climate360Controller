@@ -7,7 +7,7 @@ struct FirmnessAndBaseView: View {
     @State private var firmness = 50.0
     @State private var light: Intensity = .off
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 Picker("Side", selection: $side) { ForEach(BedSide.allCases) { Text($0.rawValue.capitalized).tag($0) } }.pickerStyle(.segmented)
                 Section("Firmness") {

@@ -17,8 +17,6 @@ extension View {
             .background(BergerPalette.black)
             .listRowBackground(BergerPalette.card)
             .tint(BergerPalette.amber)
-            .toolbarBackground(BergerPalette.black, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
     }
 }
 #endif

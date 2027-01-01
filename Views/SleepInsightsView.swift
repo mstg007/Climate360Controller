@@ -6,23 +6,24 @@ struct SleepInsightsView: View {
         let minutes = Int(seconds / 60)
         return "\(minutes / 60)h \(minutes % 60)m"
     }
+    private func summaryLine(_ title: String, value: String) -> some View { HStack { Text(title); Spacer(); Text(value).bold() } }
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 if let summary = health.summary {
                     Section("Sleep overview") { SleepSummaryVisual(summary: summary) }
                 }
                 Section("Morning sleep summary") {
                     if let summary = health.summary {
-                        LabeledContent("Total sleep", value: duration(summary.totalSleep))
-                        LabeledContent("In bed", value: duration(summary.inBed))
-                        LabeledContent("Deep", value: duration(summary.deep))
-                        LabeledContent("REM", value: duration(summary.rem))
-                        LabeledContent("Core", value: duration(summary.core))
-                        LabeledContent("Average heart rate", value: summary.averageHeartRate.map { String(format: "%.0f bpm", $0) } ?? "—")
-                        LabeledContent("Average HRV", value: summary.averageHRV.map { String(format: "%.0f ms", $0) } ?? "—")
-                        LabeledContent("Breathing rate", value: summary.averageRespiratoryRate.map { String(format: "%.1f/min", $0) } ?? "—")
-                        LabeledContent("Wrist temperature delta", value: summary.wristTemperatureDeltaCelsius.map { String(format: "%+.2f °C", $0) } ?? "—")
+                        summaryLine("Total sleep", value: duration(summary.totalSleep))
+                        summaryLine("In bed", value: duration(summary.inBed))
+                        summaryLine("Deep", value: duration(summary.deep))
+                        summaryLine("REM", value: duration(summary.rem))
+                        summaryLine("Core", value: duration(summary.core))
+                        summaryLine("Average heart rate", value: summary.averageHeartRate.map { String(format: "%.0f bpm", $0) } ?? "—")
+                        summaryLine("Average HRV", value: summary.averageHRV.map { String(format: "%.0f ms", $0) } ?? "—")
+                        summaryLine("Breathing rate", value: summary.averageRespiratoryRate.map { String(format: "%.1f/min", $0) } ?? "—")
+                        summaryLine("Wrist temperature delta", value: summary.wristTemperatureDeltaCelsius.map { String(format: "%+.2f °C", $0) } ?? "—")
                         if summary.baselineNights < 5 { Text("Wrist temperature delta needs five earlier nights of samples.").font(.caption).foregroundStyle(.secondary) }
                     } else { Text("No summary yet") }
                     Text(health.status).font(.caption).foregroundStyle(.secondary)

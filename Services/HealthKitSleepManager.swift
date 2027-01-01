@@ -17,7 +17,17 @@ import HealthKit
     private let hrType = HKObjectType.quantityType(forIdentifier: .heartRate)!
     private let hrvType = HKObjectType.quantityType(forIdentifier: .heartRateVariabilitySDNN)!
     private let respiratoryType = HKObjectType.quantityType(forIdentifier: .respiratoryRate)!
-    private let wristType = HKObjectType.quantityType(forIdentifier: .appleSleepingWristTemperature)!
+    private var wristType: HKQuantityType? {
+        if #available(iOS 16.0, *) { return HKObjectType.quantityType(forIdentifier: .appleSleepingWristTemperature) }
+        return nil
+    }
+    private var asleepStages: Set<Int> {
+        if #available(iOS 16.0, *) {
+            return [HKCategoryValueSleepAnalysis.asleepCore.rawValue, HKCategoryValueSleepAnalysis.asleepDeep.rawValue,
+                    HKCategoryValueSleepAnalysis.asleepREM.rawValue, HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue]
+        }
+        return [HKCategoryValueSleepAnalysis.asleep.rawValue]
+    }
     private init() {
         asleepSceneEnabled = UserDefaults.standard.bool(forKey: "health.asleepScene")
         thermalRecoveryEnabled = UserDefaults.standard.bool(forKey: "health.thermalRecovery")
@@ -27,7 +37,8 @@ import HealthKit
     }
     func requestAccess() async {
         guard HKHealthStore.isHealthDataAvailable() else { status = "HealthKit unavailable on this device"; return }
-        let types: Set<HKObjectType> = [sleepType, hrType, hrvType, respiratoryType, wristType]
+        var types: Set<HKObjectType> = [sleepType, hrType, hrvType, respiratoryType]
+        if let wristType { types.insert(wristType) }
         do {
             try await store.requestAuthorization(toShare: [], read: types)
             UserDefaults.standard.set(true, forKey: "health.requested")
@@ -100,14 +111,16 @@ import HealthKit
         let window = morningWindow(for: Date())
         do {
             let sleep = try await samples(sleepType, from: window.0, to: window.1).compactMap { $0 as? HKCategorySample }
-            let stageValues: Set<Int> = [HKCategoryValueSleepAnalysis.asleepCore.rawValue, HKCategoryValueSleepAnalysis.asleepDeep.rawValue, HKCategoryValueSleepAnalysis.asleepREM.rawValue, HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue]
+            let stageValues = asleepStages
             let asleep = sleep.filter { stageValues.contains($0.value) }
             var result = MorningSleepSummary(date: window.1)
             result.inBed = mergedDuration(sleep, matching: [HKCategoryValueSleepAnalysis.inBed.rawValue], window: window)
             result.totalSleep = mergedDuration(sleep, matching: stageValues, window: window)
-            result.core = mergedDuration(sleep, matching: [HKCategoryValueSleepAnalysis.asleepCore.rawValue], window: window)
-            result.deep = mergedDuration(sleep, matching: [HKCategoryValueSleepAnalysis.asleepDeep.rawValue], window: window)
-            result.rem = mergedDuration(sleep, matching: [HKCategoryValueSleepAnalysis.asleepREM.rawValue], window: window)
+            if #available(iOS 16.0, *) {
+                result.core = mergedDuration(sleep, matching: [HKCategoryValueSleepAnalysis.asleepCore.rawValue], window: window)
+                result.deep = mergedDuration(sleep, matching: [HKCategoryValueSleepAnalysis.asleepDeep.rawValue], window: window)
+                result.rem = mergedDuration(sleep, matching: [HKCategoryValueSleepAnalysis.asleepREM.rawValue], window: window)
+            }
             result.awake = mergedDuration(sleep, matching: [HKCategoryValueSleepAnalysis.awake.rawValue], window: window)
             let heart = try await samples(hrType, from: window.0, to: window.1).compactMap { $0 as? HKQuantitySample }
             let hrv = try await samples(hrvType, from: window.0, to: window.1).compactMap { $0 as? HKQuantitySample }
@@ -135,9 +148,11 @@ import HealthKit
             if priorHeartRates.count >= 3 { result.baselineHeartRate = priorHeartRates.reduce(0, +) / Double(priorHeartRates.count) }
             result.averageHRV = average(hrv, unit: .secondUnit(with: .milli), within: asleep)
             result.averageRespiratoryRate = average(breath, unit: HKUnit.count().unitDivided(by: .minute()), within: asleep)
-            let wrist = try await samples(wristType, from: window.0, to: window.1).compactMap { $0 as? HKQuantitySample }
+            var wrist: [HKQuantitySample] = []
+            if let wristType { wrist = try await samples(wristType, from: window.0, to: window.1).compactMap { $0 as? HKQuantitySample } }
             result.wristTemperatureCelsius = wrist.first?.quantity.doubleValue(for: .degreeCelsius())
-            let earlier = try await samples(wristType, from: window.0.addingTimeInterval(-14 * 86_400), to: window.0).compactMap { $0 as? HKQuantitySample }
+            var earlier: [HKQuantitySample] = []
+            if let wristType { earlier = try await samples(wristType, from: window.0.addingTimeInterval(-14 * 86_400), to: window.0).compactMap { $0 as? HKQuantitySample } }
             let nightly = Array(earlier.prefix(7)).map { $0.quantity.doubleValue(for: .degreeCelsius()) }
             result.baselineNights = nightly.count
             if let current = result.wristTemperatureCelsius, nightly.count >= 5 { result.wristTemperatureDeltaCelsius = current - nightly.reduce(0, +) / Double(nightly.count) }
@@ -150,7 +165,7 @@ import HealthKit
         guard asleepSceneEnabled, BedBluetoothManager.shared.connected else { return }
         let now = Date()
         guard let recent = try? await samples(sleepType, from: now.addingTimeInterval(-3 * 3600), to: now, limit: 20).compactMap({ $0 as? HKCategorySample }) else { return }
-        let asleep: Set<Int> = [HKCategoryValueSleepAnalysis.asleepCore.rawValue, HKCategoryValueSleepAnalysis.asleepDeep.rawValue, HKCategoryValueSleepAnalysis.asleepREM.rawValue, HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue]
+        let asleep = asleepStages
         guard let sample = recent.first(where: { asleep.contains($0.value) && now.timeIntervalSince($0.startDate) < 20 * 60 && now.timeIntervalSince($0.endDate) < 20 * 60 }) else { return }
         let key = "health.lastAsleepNight"
         let night = String(Int(morningWindow(for: sample.startDate).1.timeIntervalSince1970))
@@ -171,7 +186,7 @@ import HealthKit
         guard let recent = try? await samples(hrType, from: now.addingTimeInterval(-10 * 60), to: now, limit: 20).compactMap({ $0 as? HKQuantitySample }),
               !recent.isEmpty, let newest = recent.first, now.timeIntervalSince(newest.endDate) < 10 * 60 else { return }
         let sleep = (try? await samples(sleepType, from: now.addingTimeInterval(-2 * 3600), to: now, limit: 20).compactMap { $0 as? HKCategorySample }) ?? []
-        let asleep: Set<Int> = [HKCategoryValueSleepAnalysis.asleepCore.rawValue, HKCategoryValueSleepAnalysis.asleepDeep.rawValue, HKCategoryValueSleepAnalysis.asleepREM.rawValue, HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue]
+        let asleep = asleepStages
         guard sleep.contains(where: { asleep.contains($0.value) && now.timeIntervalSince($0.endDate) < 20 * 60 }) else { return }
         let current = recent.map { $0.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute())) }.reduce(0, +) / Double(recent.count)
         guard let baseline = summary?.baselineHeartRate, current > baseline + heartRateAboveBaseline else { return }
@@ -189,7 +204,7 @@ import HealthKit
         UserDefaults.standard.set(now.timeIntervalSince1970, forKey: key)
         recoveryTask?.cancel()
         recoveryTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(90 * 60))
+            try? await Task.sleep(nanoseconds: 90 * 60 * 1_000_000_000)
             if !Task.isCancelled { restoreRecoveryIfExpired() }
         }
     }

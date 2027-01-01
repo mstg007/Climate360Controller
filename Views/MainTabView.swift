@@ -10,8 +10,6 @@ struct MainTabView: View {
             ScheduleBuilderView().tabItem { Label("Routines", systemImage: "clock") }
             NightstandClockView().tabItem { Label("Nightstand", systemImage: "moon") }
         }
-        .toolbarBackground(BergerPalette.black, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
         .tint(BergerPalette.amber)
         .safeAreaInset(edge: .top) {
             HStack {

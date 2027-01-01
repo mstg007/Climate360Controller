@@ -1,6 +1,6 @@
 # Climate360 local iOS controller
 
-SwiftUI iOS 17 project source. Generate the Xcode project on a Mac with `xcodegen generate`, then open `Climate360Controller.xcodeproj` in Xcode. No cloud API is used.
+SwiftUI iOS 15+ project source. Sleep stages and App Intents require iOS 16+; the older iPad can use basic bed control and the local bridge. Generate the Xcode project on a Mac with `xcodegen generate`, then open `Climate360Controller.xcodeproj` in Xcode. No cloud API is used.
 
 ## Build from Windows
 

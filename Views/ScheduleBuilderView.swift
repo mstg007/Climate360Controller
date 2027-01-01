@@ -3,7 +3,7 @@ import SwiftUI
 struct ScheduleBuilderView: View {
     @EnvironmentObject var scheduler: SmartTempScheduler
     var body: some View {
-        NavigationStack {
+        NavigationView {
             List {
                 ForEach($scheduler.schedules) { $schedule in
                     Section {

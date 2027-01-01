@@ -4,7 +4,7 @@ struct BLEDebugConsoleView: View {
     @EnvironmentObject var bed: BedBluetoothManager
     @State private var raw = ""
     var body: some View {
-        NavigationStack {
+        NavigationView {
             VStack {
                 if bed.hasSavedBed { Button("Forget saved bed and scan again") { bed.forgetBed() }.font(.caption) }
                 HStack { TextField("Full Fuzion frame hex", text: $raw).textInputAutocapitalization(.characters).font(.system(.caption, design: .monospaced)); Button("Send") { bed.rawHex(raw) }.disabled(raw.isEmpty || !bed.connected) }.padding()

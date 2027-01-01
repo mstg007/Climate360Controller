@@ -122,14 +122,14 @@ import Combine
                 let chunk = frame.subdata(in: start..<min(start + chunkSize, frame.count))
                 append("TX", "\(bamkey.uuid): \(FuzionProtocolCodec.hex(chunk))  [\(text)]")
                 peripheral.writeValue(chunk, for: bamkey, type: .withoutResponse)
-                if start + chunkSize < frame.count { try? await Task.sleep(for: .milliseconds(50)) }
+                if start + chunkSize < frame.count { try? await Task.sleep(nanoseconds: 50_000_000) }
             }
             writingFrame = false
             if urgentStopRequested { preemptForStop(); return }
             awaitingReply = true
             hintTimeout?.cancel()
             hintTimeout = Task { @MainActor in
-                try? await Task.sleep(for: .seconds(8))
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
                 if !Task.isCancelled && awaitingReply && generation == commandGeneration { lastError = "No bed response for \(text)"; finishCommand() }
             }
         }
@@ -138,7 +138,7 @@ import Combine
         hintTimeout?.cancel(); awaitingReply = false; readBuffer.removeAll(); readbackActive = false
         let generation = commandGeneration
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(writeDelay))
+            try? await Task.sleep(nanoseconds: UInt64(max(0, writeDelay) * 1_000_000_000))
             guard generation == commandGeneration else { return }
             currentCommand = nil; busy = false; pump()
         }

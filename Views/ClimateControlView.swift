@@ -8,7 +8,7 @@ struct ClimateControlView: View {
     @State private var foot: Intensity = .off
     @State private var minutes = 120
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 Picker("Side", selection: $side) { ForEach(BedSide.allCases) { Text($0.rawValue.capitalized).tag($0) } }.pickerStyle(.segmented)
                 Section("Core temperature") {

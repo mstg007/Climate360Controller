@@ -4,7 +4,7 @@ import UIKit
 struct SetupDiagnosticsView: View {
     @EnvironmentObject var bridge: LocalBedBridge
     var body: some View {
-        NavigationStack {
+        NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Text("iPad Wi-Fi bridge").font(.title2.bold())
