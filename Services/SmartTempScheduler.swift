@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 @MainActor final class SmartTempScheduler: ObservableObject {
     static let shared = SmartTempScheduler()

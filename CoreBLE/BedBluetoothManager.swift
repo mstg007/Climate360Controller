@@ -1,5 +1,6 @@
 import CoreBluetooth
 import Foundation
+import Combine
 
 @MainActor final class BedBluetoothManager: NSObject, ObservableObject {
     static let shared = BedBluetoothManager()

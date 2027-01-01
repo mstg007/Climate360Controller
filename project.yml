@@ -34,6 +34,9 @@ targets:
       - path: Watch
         excludes:
           - Info.plist
+    dependencies:
+      - target: Climate360WatchWidgets
+        embed: true
     settings:
       base:
         SWIFT_VERSION: '5.0'
@@ -41,3 +44,20 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Watch/Info.plist
         TARGETED_DEVICE_FAMILY: '4'
+  Climate360WatchWidgets:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: '10.0'
+    sources:
+      - path: WatchWidgets
+        excludes:
+          - Info.plist
+      - path: Watch/WatchBridge.swift
+    settings:
+      base:
+        SWIFT_VERSION: '5.0'
+        PRODUCT_BUNDLE_IDENTIFIER: local.climate360.Climate360Controller.watchkitapp.widgets
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: WatchWidgets/Info.plist
+        TARGETED_DEVICE_FAMILY: '4'
+        SKIP_INSTALL: YES

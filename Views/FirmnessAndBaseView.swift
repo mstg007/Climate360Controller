@@ -20,6 +20,8 @@ struct FirmnessAndBaseView: View {
                 }
                 Section("Overnight pressure re-balance") {
                     Toggle("Enable quiet interval re-balance", isOn: $rebalance.enabled)
+                    Toggle("Left side", isOn: $rebalance.leftEnabled).disabled(!rebalance.enabled)
+                    Toggle("Right side", isOn: $rebalance.rightEnabled).disabled(!rebalance.enabled)
                     Picker("Interval", selection: $rebalance.intervalHours) { Text("Every hour").tag(1); Text("Every 2 hours").tag(2); Text("Every 3 hours").tag(3); Text("Every 4 hours").tag(4) }
                     Stepper("Left target: \(rebalance.leftTarget == 0 ? "Off" : String(rebalance.leftTarget))", value: $rebalance.leftTarget, in: 0...100, step: 5)
                     Stepper("Right target: \(rebalance.rightTarget == 0 ? "Off" : String(rebalance.rightTarget))", value: $rebalance.rightTarget, in: 0...100, step: 5)

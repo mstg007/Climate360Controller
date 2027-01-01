@@ -73,3 +73,12 @@ struct RebalanceFirmnessIntent: AppIntent {
         return .result()
     }
 }
+struct Climate360Shortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: SetBedTemperatureIntent(), phrases: ["Set bed temperature with \(.applicationName)"], shortTitle: "Bed Temperature", systemImageName: "thermometer")
+        AppShortcut(intent: SetFootWarmerIntent(), phrases: ["Set foot warmer with \(.applicationName)"], shortTitle: "Foot Warmer", systemImageName: "flame")
+        AppShortcut(intent: RebalanceFirmnessIntent(), phrases: ["Rebalance bed with \(.applicationName)"], shortTitle: "Re-Balance", systemImageName: "arrow.triangle.2.circlepath")
+        AppShortcut(intent: SetBedPresetIntent(), phrases: ["Set bed preset with \(.applicationName)"], shortTitle: "Bed Preset", systemImageName: "bed.double")
+        AppShortcut(intent: ToggleUnderBedLightIntent(), phrases: ["Set bed light with \(.applicationName)"], shortTitle: "Bed Light", systemImageName: "lightbulb")
+    }
+}
