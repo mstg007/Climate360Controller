@@ -12,7 +12,6 @@ const bluetooth=[...detailRoot.querySelectorAll(":scope > section")].find(s=>s.q
 document.querySelector('[data-page="settings"]').prepend(bluetooth);
 detailRoot.hidden=true;
 $("quickSettings").onclick=()=>showPage("settings");
-$("quickConnect").onclick=connect;
 const sideUI={left:{mode:"off",level:"off",foot:"off",footEnd:0,tempKnown:false,footKnown:false,reading:null,head:null,footPosition:null},right:{mode:"off",level:"off",foot:"off",footEnd:0,tempKnown:false,footKnown:false,reading:null,head:null,footPosition:null}};
 const timerState={left:{core:120,foot:120},right:{core:120,foot:120}};
 const firmnessFavorites=store.get("firmnessFavorites",{left:[35,60],right:[35,60]});
@@ -78,6 +77,7 @@ overview.querySelector(".side-switch").hidden=true;
 const shared=el("section","visual-card shared-bed");shared.id="sharedBed";
 shared.append(el("h2","","Shared Bed Controls"));
 const connection=el("div","connection-line");connection.append(originalStatus,originalConnect);shared.append(connection);
+shared.append(originalMessage);
 shared.append(el("h3","","Under-Bed Lighting"));
 const lightPreview=mattress("light-preview");shared.append(lightPreview);
 const lightLabel=el("p","", "No confirmed light setting");lightLabel.id="lightReading";shared.append(lightLabel);
@@ -97,7 +97,6 @@ shared.append(actions(
     message("Overnight routine enabled. Keep the control page active for later steps.");
   })
 ));
-shared.append(originalMessage);
 overview.insertBefore(shared,grid);
 oldConnectionLine?.remove();
 grid.className="side-columns";grid.replaceChildren();

@@ -40,6 +40,7 @@ async function connect(){
   connecting=true; wanted=true; clearTimeout(reconnectTimer);
   try{
     status("Connecting…");
+    message("Opening the Bluetooth device list…");
     if(!device) {
       device=await navigator.bluetooth.requestDevice({
         filters:[{name:"Smart bed 00CB2E"},{services:[Fuzion.ids.service]}],
@@ -81,7 +82,7 @@ async function connect(){
   } catch(error){
     invalidate("Connection failed");
     if(device?.gatt?.connected) device.gatt.disconnect();
-    status("Disconnected"); fail(error);
+    status("Connection failed"); fail(error);
     if(wanted && device) scheduleReconnect();
     else wanted=false;
   } finally {connecting=false;}
@@ -259,7 +260,7 @@ function zone(side){
   return section;
 }
 $("zones").className="zone-grid"; sides.forEach(side=>$("zones").append(zone(side)));
-$("connect").onclick=connect; $("disconnect").onclick=disconnect;
+$("connect").onclick=connect; $("quickConnect").onclick=connect; $("disconnect").onclick=disconnect;
 $("pressure").checked=pressure; $("pressure").onchange=()=>{pressure=$("pressure").checked;store.set("pressure",pressure);};
 $("rebalance").onclick=()=>sides.forEach(side=>rebalance(side));
 function stop(){
