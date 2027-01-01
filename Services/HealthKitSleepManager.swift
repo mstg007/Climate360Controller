@@ -13,7 +13,7 @@ import HealthKit
     private let store = HKHealthStore()
     private var observers: [HKObserverQuery] = []
     private var recoveryTask: Task<Void, Never>?
-    private let sleepType = HKObjectType.categoryType(forIdentifier: .sleepAnalysis)
+    private let sleepType = HKObjectType.categoryType(forIdentifier: .sleepAnalysis)!
     private let hrType = HKObjectType.quantityType(forIdentifier: .heartRate)!
     private let hrvType = HKObjectType.quantityType(forIdentifier: .heartRateVariabilitySDNN)!
     private let respiratoryType = HKObjectType.quantityType(forIdentifier: .respiratoryRate)!
