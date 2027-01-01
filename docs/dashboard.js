@@ -26,12 +26,13 @@ function actions(...buttons){const r=el("div","visual-actions");r.append(...butt
 function card(parent,title){
   const c=el("section","visual-card");c.append(el("h2","",title));parent.append(c);return c;
 }
-function sendUI(key,...args){return send(key,...args).catch(fail);}
+function sendUI(key,...args){message("Sending "+key+" to the bed…");return send(key,...args).then(reply=>{message("Bed replied: "+reply);return reply}).catch(fail);}
 function thermal(side,mode,level){
-  if(mode!=="off"&&!backend[side]){fail(Error("Thermal module not identified for "+side));return}
-  if(mode==="warm"&&backend[side]!=="heidi"){fail(Error("Heating unavailable for this side"));return}
-  const raw=mode==="off"?"off":(mode==="warm"?"heating_push_":"cooling_pull_")+(level==="medium"?"med":level);
-  sendUI(backend[side]==="frosty"?"CLMS":"THMS",side,raw,mode==="off"?0:timerState[side].core);
+  identifyThermal(side).then(module=>{
+    if(mode==="warm"&&module!=="heidi") throw Error("Heating unavailable for this side");
+    const raw=mode==="off"?"off":(mode==="warm"?"heating_push_":"cooling_pull_")+(level==="medium"?"med":level);
+    sendUI(module==="frosty"?"CLMS":"THMS",side,raw,mode==="off"?0:timerState[side].core);
+  }).catch(fail);
 }
 function footCommand(side,level){sendUI("FWTS",side,level,level==="off"?0:timerState[side].foot);}
 function setFirm(side,value){

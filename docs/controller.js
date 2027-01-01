@@ -10,6 +10,7 @@ const store={
 let device, server, bam, ready=false, wanted=false, reconnectTimer, connecting=false;
 let pending=null, queue=[], draining=false, generation=0, wakeLock=null;
 const backend={left:null,right:null}, lastAdjust={left:0,right:0};
+const thermalProbe={left:null,right:null};
 const targets=store.get("targets",{left:50,right:50});
 const favorites=store.get("favorites",{left:50,right:50});
 let steps=store.get("steps",[]), scheduleEnabled=store.get("scheduleEnabled",false);
@@ -70,15 +71,7 @@ async function connect(){
       }
     }
     if(!bam) throw Error("BamKey characteristic unavailable.");
-    ready=true; status("Connected to Smart bed 00CB2E",true); message("Connected. Checking thermal modules.");
-    for(const side of sides){
-      send("THPG",side).then(reply=>{
-        if(reply.startsWith("PASS:") && replyValues(reply)[0]==="true") backend[side]="heidi";
-      }).catch(fail);
-      send("CLPG",side).then(reply=>{
-        if(reply.startsWith("PASS:") && replyValues(reply)[0]==="true" && !backend[side]) backend[side]="frosty";
-      }).catch(fail);
-    }
+    ready=true; status("Connected to Smart bed 00CB2E",true); message("Connected. Choose a control to test the bed.");
   } catch(error){
     invalidate("Connection failed");
     if(device?.gatt?.connected) device.gatt.disconnect();
@@ -104,6 +97,21 @@ function disconnect(){
   invalidate("Disconnected"); status("Disconnected"); message("Disconnected by user.");
 }
 function replyValues(reply){return reply.replace(/^PASS:ACK\s*/,"").replace(/^PASS:\s*/,"").trim().split(/\s+/);}
+function identifyThermal(side){
+  if(backend[side]) return Promise.resolve(backend[side]);
+  if(thermalProbe[side]) return thermalProbe[side];
+  thermalProbe[side]=(async()=>{
+    message("Checking the "+side+" temperature module…");
+    for(const [key,name] of [["THPG","heidi"],["CLPG","frosty"]]){
+      try{
+        const reply=await send(key,side);
+        if(reply.startsWith("PASS:") && replyValues(reply)[0]==="true") return backend[side]=name;
+      } catch(error){log("PROBE ERROR",key+" "+error.message);}
+    }
+    throw Error("Temperature module not identified for "+side);
+  })().finally(()=>{thermalProbe[side]=null;});
+  return thermalProbe[side];
+}
 function handleReply(text, reply){
   log("REPLY",reply);
   document.dispatchEvent(new CustomEvent("bed-reply",{detail:{text,reply}}));
@@ -203,13 +211,14 @@ async function drain(){
     }
   } finally {draining=false; if(queue.length && ready) drain();}
 }
-function issue(key,...args){send(key,...args).catch(fail);}
+function issue(key,...args){message("Sending "+key+" to the bed…");send(key,...args).then(reply=>message("Bed replied: "+reply)).catch(fail);}
 function climate(side,mode,level,minutes){
-  if(mode!=="off" && !backend[side]) {fail(Error("Thermal module not identified for "+side));return;}
-  if(mode==="warm" && backend[side]!=="heidi"){fail(Error("Heating unavailable for this module"));return;}
-  const key=backend[side]==="frosty"?"CLMS":"THMS";
-  const raw=mode==="off"?"off":(mode==="warm"?"heating_push_":"cooling_pull_")+(level==="medium"?"med":level);
-  issue(key,side,raw,mode==="off"?0:minutes);
+  identifyThermal(side).then(module=>{
+    if(mode==="warm" && module!=="heidi") throw Error("Heating unavailable for this module");
+    const key=module==="frosty"?"CLMS":"THMS";
+    const raw=mode==="off"?"off":(mode==="warm"?"heating_push_":"cooling_pull_")+(level==="medium"?"med":level);
+    issue(key,side,raw,mode==="off"?0:minutes);
+  }).catch(fail);
 }
 function foot(side,level,minutes){issue("FWTS",side,level,level==="off"?0:minutes);}
 function rebalance(side,automatic=false){
