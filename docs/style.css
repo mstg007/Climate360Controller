@@ -1,0 +1,14 @@
+:root{color-scheme:dark;--bg:#090b10;--card:#141821;--line:#303847;--accent:#76d5ff;--muted:#a7b4c6;font:16px/1.45 system-ui,-apple-system,sans-serif;background:var(--bg);color:#f0f4fb}
+*{box-sizing:border-box}body{margin:0 auto;max-width:800px;padding:env(safe-area-inset-top) 16px max(24px,env(safe-area-inset-bottom))}
+header,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;padding:22px 2px 10px;position:sticky;top:0;background:var(--bg);z-index:2}
+h1,h2,h3,p{margin:0 0 10px}h1{font-size:2rem;letter-spacing:-.06em}h2{font-size:1.25rem}small{color:var(--accent);letter-spacing:.16em;font-weight:700}
+section,details{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}
+button,select,input:not([type=checkbox]):not([type=range]){font:inherit;color:inherit;background:#202735;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px}
+button{cursor:pointer;font-weight:600}button:hover,button.active{border-color:var(--accent);color:var(--accent)}button:disabled{opacity:.45;cursor:default}
+#connect{background:var(--accent);color:#08121a}#status{border:1px solid var(--line);border-radius:24px;padding:6px 12px;color:var(--muted);font-size:.85rem}
+#status.connected{color:#87efaf;border-color:#347d50}p,footer{color:var(--muted);font-size:.9rem}label{display:flex;align-items:center;gap:8px;margin:10px 0;flex-wrap:wrap}
+input[type=range]{width:100%;accent-color:var(--accent)}input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.row>*{flex:1 1 auto}.zone-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}.zone-grid section{margin:0}
+.danger{color:#ff9d9d;border-color:#8e4444;touch-action:none}.move{touch-action:none;user-select:none;-webkit-user-select:none}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;font-size:.75rem}summary{cursor:pointer;font-weight:700}
+footer{text-align:center;padding:12px}ul{padding-left:22px}form{display:flex;flex-wrap:wrap;gap:8px}form label{margin:0}form button{align-self:end}
