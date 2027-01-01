@@ -59,7 +59,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;f
 .stage-bar{height:12px;margin:12px 0}.reading,.visual-card p{margin:8px 0;color:var(--muted)}
 @media(max-width:620px){.visual-grid{grid-template-columns:1fr}.visual-actions button,.visual-card > button{min-height:64px;font-size:1.15rem}.visual-card h2{font-size:1.5rem}.number-ring{width:160px;height:160px}}
 .timeline-guide{display:flex;justify-content:space-between;gap:6px;color:var(--accent);font-size:.8rem;border-bottom:2px solid var(--line);padding:8px 0;margin-bottom:10px}
-.side-columns{display:grid;grid-template-columns:1fr;gap:16px}
+.side-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .side-column{min-width:0;display:flex;flex-direction:column;gap:14px}
 .side-header{font-size:1.55rem;color:var(--accent);margin:4px 0;padding:14px 18px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 .shared-bed{margin:0 0 18px}.shared-bed .connection-line{display:flex;margin:8px 0 16px}
@@ -72,4 +72,19 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;f
  body{max-width:1500px}
  .tabbar{width:min(100%,1500px)}
  .side-columns{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+}
+@media(max-width:767px){
+ body{padding-left:10px;padding-right:10px}
+ .side-columns{gap:8px}
+ .side-column{gap:8px}
+ .side-header{font-size:1.05rem;line-height:1.2;min-height:64px;padding:10px 8px;display:flex;align-items:center;overflow-wrap:anywhere}
+ .side-column .visual-card{padding:10px;border-radius:12px}
+ .side-column .visual-card h2{font-size:1.05rem;line-height:1.2;overflow-wrap:anywhere}
+ .side-column .visual-actions{gap:6px}
+ .side-column .visual-actions button,.side-column .visual-card>button{flex:1 1 100%;min-width:0;min-height:56px;padding:7px;font-size:.94rem;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
+ .side-column .timer-pills button{flex:1 1 calc(50% - 6px);min-height:44px!important}
+ .side-column .number-ring{width:min(100%,116px);height:116px}
+ .side-column .number-ring strong{font-size:2.5rem}
+ .side-column .large-readout{font-size:1.1rem;line-height:1.2}
+ .side-column .visual-card p{overflow-wrap:anywhere}
 }
