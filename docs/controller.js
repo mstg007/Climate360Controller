@@ -41,7 +41,10 @@ async function connect(){
   try{
     status("Connecting…");
     if(!device) {
-      device=await navigator.bluetooth.requestDevice({filters:[{services:[Fuzion.ids.service]}]});
+      device=await navigator.bluetooth.requestDevice({
+        filters:[{name:"Smart bed 00CB2E"},{services:[Fuzion.ids.service]}],
+        optionalServices:[Fuzion.ids.service]
+      });
       device.addEventListener("gattserverdisconnected",onDisconnected);
     }
     server=await device.gatt.connect();
