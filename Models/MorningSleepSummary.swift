@@ -7,6 +7,8 @@ struct MorningSleepSummary {
     var core: TimeInterval = 0
     var deep: TimeInterval = 0
     var rem: TimeInterval = 0
+    var awake: TimeInterval = 0
+    var bedtimeVariabilityMinutes: Double?
     var averageHeartRate: Double?
     var baselineHeartRate: Double?
     var averageHRV: Double?

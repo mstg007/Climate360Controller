@@ -9,6 +9,9 @@ struct SleepInsightsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let summary = health.summary {
+                    Section("Sleep overview") { SleepSummaryVisual(summary: summary) }
+                }
                 Section("Morning sleep summary") {
                     if let summary = health.summary {
                         LabeledContent("Total sleep", value: duration(summary.totalSleep))

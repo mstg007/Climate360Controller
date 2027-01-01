@@ -8,6 +8,7 @@ import Combine
     @Published private(set) var hasSavedBed = UserDefaults.standard.string(forKey: "climate360.peripheralID") != nil
     @Published var status = "Starting Bluetooth…"
     @Published var state = BedState()
+    @Published var visual = BedVisualState()
     @Published var log: [BLELogEntry] = []
     @Published var simulation = false
     @Published var lastError: String?
@@ -89,6 +90,7 @@ import Combine
         queue.removeAll(); busy = false; writingFrame = false; urgentStopRequested = false
         commandGeneration += 1; currentCommand = nil; awaitingReply = false; readBuffer.removeAll()
         hintTimeout?.cancel(); status = message
+        visual = BedVisualState()
     }
     func send(_ key: String, _ args: String...) {
         do { enqueue(try FuzionProtocolCodec.command(key, args)) }
@@ -194,6 +196,33 @@ import Combine
         let parts = command.split(separator: " ").map(String.init)
         let values = response.replacingOccurrences(of: "PASS:ACK", with: "").replacingOccurrences(of: "PASS:", with: "").split(separator: " ").map(String.init)
         let side = parts.count > 1 ? parts[1] : ""
+        if parts.first == "SNCG" { visual.lastPressureCheck = Date() }
+        if parts.first == "UBLS", parts.count > 1 { visual.light = Intensity(rawValue: parts[1]) }
+        if parts.first == "ACTS", parts.count > 3 {
+            if parts[2] == "head" { visual.head = Int(parts[3]) } else { visual.foot = Int(parts[3]) }
+        }
+        if parts.first == "ACSP", parts.count > 2 {
+            visual.head = parts[2] == "flat" ? 0 : nil
+            visual.foot = parts[2] == "flat" ? 0 : nil
+        }
+        if let bedSide = BedSide(rawValue: side), parts.count > 2 {
+            var preview = bedSide == .left ? visual.left : visual.right
+            if parts.first == "FWTS", let level = Intensity(rawValue: parts[2]) {
+                preview.foot = level
+                preview.footUntil = nil
+                if level != .off, parts.count > 3, let minutes = Double(parts[3]) {
+                    preview.footUntil = Date().addingTimeInterval(minutes * 60)
+                }
+                preview.known = true
+            }
+            if ["THMS", "CLMS"].contains(parts[0]) {
+                let raw = parts[2]
+                preview.mode = raw == "off" ? .off : raw.hasPrefix("heating") ? .warm : .cool
+                preview.intensity = raw.hasSuffix("med") ? .medium : raw.hasSuffix("high") ? .high : raw.hasSuffix("low") ? .low : .off
+                preview.known = true
+            }
+            if bedSide == .left { visual.left = preview } else { visual.right = preview }
+        }
         if parts.first == "THPG", values.first == "true" { if side == "left" { state.left.thermalBackend = "heidi" } else { state.right.thermalBackend = "heidi" } }
         if parts.first == "CLPG", values.first == "true" {
             if side == "left" && state.left.thermalBackend == nil { state.left.thermalBackend = "frosty" }

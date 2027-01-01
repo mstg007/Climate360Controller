@@ -61,6 +61,7 @@
 </div>
 <div data-page="routines" hidden>
 <h2 class="section-title">Bedtime routines</h2>
+<section><h2>Overnight timeline</h2><div id="routineTimeline" class="routine-timeline"></div></section>
 <section><h2>SmartTemp schedule</h2><p>Runs only while this page is active and connected. Times use your phone’s local time.</p>
 <form id="scheduleForm"><label>Time <input id="scheduleTime" type="time" required value="22:00"></label>
 <label>Side <select id="scheduleSide"><option>left</option><option>right</option></select></label>
@@ -75,6 +76,9 @@
 </div>
 <div data-page="sleep" hidden>
 <section><small>SLEEP OVERVIEW</small><h2>Morning insights</h2>
+<div class="sleep-ring"><strong>—</strong><span>No Health data</span></div>
+<div class="stage-bar" aria-label="Sleep stages unavailable"></div>
+<p>Deep · Core · REM · Awake</p>
 <p>Apple Health sleep stages and heart rate require a native HealthKit app with permission. Bluefy cannot read Apple Watch health data.</p>
 <p>View your sleep trends in the Health app on your iPhone.</p></section>
 </div>

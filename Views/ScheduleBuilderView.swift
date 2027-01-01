@@ -7,6 +7,7 @@ struct ScheduleBuilderView: View {
             List {
                 ForEach($scheduler.schedules) { $schedule in
                     Section {
+                        RoutineTimeline(stages: schedule.stages)
                         TextField("Routine name", text: $schedule.name)
                         Toggle("Enabled", isOn: $schedule.enabled)
                         ForEach($schedule.stages) { $stage in

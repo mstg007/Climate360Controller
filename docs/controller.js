@@ -96,6 +96,7 @@ function disconnect(){
 function replyValues(reply){return reply.replace(/^PASS:ACK\s*/,"").replace(/^PASS:\s*/,"").trim().split(/\s+/);}
 function handleReply(text, reply){
   log("REPLY",reply);
+  document.dispatchEvent(new CustomEvent("bed-reply",{detail:{text,reply}}));
   const [key,side]=text.split(" ");
   if(key==="SNCG" && sides.includes(side) && reply.startsWith("PASS:")){
     const [adjusting,ambient,target]=replyValues(reply);

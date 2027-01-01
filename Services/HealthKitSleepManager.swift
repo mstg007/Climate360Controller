@@ -108,17 +108,29 @@ import HealthKit
             result.core = mergedDuration(sleep, matching: [HKCategoryValueSleepAnalysis.asleepCore.rawValue], window: window)
             result.deep = mergedDuration(sleep, matching: [HKCategoryValueSleepAnalysis.asleepDeep.rawValue], window: window)
             result.rem = mergedDuration(sleep, matching: [HKCategoryValueSleepAnalysis.asleepREM.rawValue], window: window)
+            result.awake = mergedDuration(sleep, matching: [HKCategoryValueSleepAnalysis.awake.rawValue], window: window)
             let heart = try await samples(hrType, from: window.0, to: window.1).compactMap { $0 as? HKQuantitySample }
             let hrv = try await samples(hrvType, from: window.0, to: window.1).compactMap { $0 as? HKQuantitySample }
             let breath = try await samples(respiratoryType, from: window.0, to: window.1).compactMap { $0 as? HKQuantitySample }
             result.averageHeartRate = average(heart, unit: HKUnit.count().unitDivided(by: .minute()), within: asleep)
             var priorHeartRates: [Double] = []
+            var bedtimes: [Double] = []
             for day in 1...7 {
                 let previous = Calendar.current.date(byAdding: .day, value: -day, to: window.1)!
                 let previousWindow = morningWindow(for: previous)
                 let priorSleep = try await samples(sleepType, from: previousWindow.0, to: previousWindow.1).compactMap { $0 as? HKCategorySample }.filter { stageValues.contains($0.value) }
+                if let first = priorSleep.map(\.startDate).min() {
+                    bedtimes.append(first.timeIntervalSince(previousWindow.0) / 60)
+                }
                 let priorHeart = try await samples(hrType, from: previousWindow.0, to: previousWindow.1).compactMap { $0 as? HKQuantitySample }
                 if let value = average(priorHeart, unit: HKUnit.count().unitDivided(by: .minute()), within: priorSleep) { priorHeartRates.append(value) }
+            }
+            if let first = asleep.map(\.startDate).min() {
+                bedtimes.append(first.timeIntervalSince(window.0) / 60)
+            }
+            if bedtimes.count >= 3 {
+                let mean = bedtimes.reduce(0, +) / Double(bedtimes.count)
+                result.bedtimeVariabilityMinutes = sqrt(bedtimes.map { pow($0 - mean, 2) }.reduce(0, +) / Double(bedtimes.count))
             }
             if priorHeartRates.count >= 3 { result.baselineHeartRate = priorHeartRates.reduce(0, +) / Double(priorHeartRates.count) }
             result.averageHRV = average(hrv, unit: .secondUnit(with: .milli), within: asleep)
