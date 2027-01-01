@@ -15,7 +15,7 @@ $("quickSettings").onclick=()=>showPage("settings");
 $("quickConnect").onclick=connect;
 const sideUI={left:{mode:"off",level:"off",foot:"off",footEnd:0,tempKnown:false,footKnown:false,reading:null,head:null,footPosition:null},right:{mode:"off",level:"off",foot:"off",footEnd:0,tempKnown:false,footKnown:false,reading:null,head:null,footPosition:null}};
 const timerState={left:{core:120,foot:120},right:{core:120,foot:120}};
-const favorites=store.get("firmnessFavorites",{left:[35,60],right:[35,60]});
+const firmnessFavorites=store.get("firmnessFavorites",{left:[35,60],right:[35,60]});
 let lastLight=null,lastChecked=0,wasConnected=false;
 function el(tag,cls,textValue){
   const result=document.createElement(tag);result.className=cls;
@@ -108,8 +108,8 @@ for(const side of sides){
   const ring=el("div","number-ring");ring.append(el("strong","firm-number","50"),el("span","","Target"));
   firm.append(ring,el("p","firm-reading","Last sent target"));
   firm.append(actions(action("−5 Softer",()=>setFirm(side,targets[side]-5)),action("+5 Firmer",()=>setFirm(side,targets[side]+5))));
-  firm.append(actions(...[0,1].map(n=>action("Favorite "+(n+1),()=>setFirm(side,favorites[side][n])))));
-  firm.append(actions(...[0,1].map(n=>action("Save "+(n+1),()=>{favorites[side][n]=targets[side];store.set("firmnessFavorites",favorites);message("Favorite saved for "+side+".")}))));
+  firm.append(actions(...[0,1].map(n=>action("Favorite "+(n+1),()=>setFirm(side,firmnessFavorites[side][n])))));
+  firm.append(actions(...[0,1].map(n=>action("Save "+(n+1),()=>{firmnessFavorites[side][n]=targets[side];store.set("firmnessFavorites",firmnessFavorites);message("Favorite saved for "+side+".")}))));
   const temp=card(column,"Core Temperature");
   temp.append(el("strong","large-readout temp-reading","No confirmed setting"),levelBars("cool-bars"),levelBars("warm-bars"));
   temp.append(actions(...["cool","warm","off"].map(mode=>action(mode[0].toUpperCase()+mode.slice(1),()=>thermal(side,mode,mode==="off"?"off":"low"),"temp-"+mode))));
