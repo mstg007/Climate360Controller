@@ -140,6 +140,19 @@ document.addEventListener("bed-reply",({detail:{text,reply}})=>{
   if(key==="UBLS")preview.light=side;
   render();
 });
+document.addEventListener("bridge-status",({detail:data})=>{
+  for(const side of sides){
+    const s=data[side],p=preview[side];
+    p.mode=s.mode;p.level=s.level;p.foot=s.foot;
+    p.footEnd=Number(s.footEnd)*1000;
+    p.tempKnown=s.tempKnown;p.footKnown=s.footKnown;
+    p.reading=s.reading;
+  }
+  preview.light=data.light;
+  preview.head=data.head;preview.baseFoot=data.baseFoot;
+  preview.checked=Number(data.checked)*1000;
+  render();
+});
 let wasReady=false;
 new MutationObserver(render).observe($("status"),{attributes:true,childList:true,subtree:true});
 setInterval(render,15000);

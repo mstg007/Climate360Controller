@@ -16,6 +16,9 @@ targets:
       - path: Services
       - path: Intents
       - path: Views
+      - path: docs
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: Climate360WatchApp
         embed: true

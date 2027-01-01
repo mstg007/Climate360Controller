@@ -26,7 +26,7 @@ struct MainTabView: View {
             .background(BergerPalette.card, in: Capsule())
             .padding(.horizontal)
         }
-        .sheet(isPresented: $setup) { BLEDebugConsoleView() }
+        .sheet(isPresented: $setup) { SetupDiagnosticsView() }
         .alert("Bed message", isPresented: Binding(get: { bed.lastError != nil }, set: { if !$0 { bed.lastError = nil } })) { Button("OK") { bed.lastError = nil } } message: { Text(bed.lastError ?? "") }
     }
 }

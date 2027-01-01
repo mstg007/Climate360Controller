@@ -7,6 +7,8 @@ struct SideVisualState {
     var foot: Intensity = .off
     var footUntil: Date?
     var known = false
+    var footKnown = false
+    var tempKnown = false
 }
 
 struct BedVisualState {

@@ -1,5 +1,7 @@
 /* Browser transport follows BedBluetoothManager's session read and BamKey readback. */
 const $ = id => document.getElementById(id);
+const bridgeMode=location.port==="8080" && location.protocol==="http:";
+const bridgeKey=new URLSearchParams(location.search).get("key")||"";
 const sides=["left","right"], levels=["off","low","medium","high"];
 const store={
   get(key, fallback){try {return JSON.parse(localStorage.getItem("climate360."+key)) ?? fallback;} catch{return fallback;}},
@@ -30,6 +32,7 @@ function invalidate(reason){
   if(pending){clearTimeout(pending.timer); pending.reject(Error(reason)); pending=null;}
 }
 async function connect(){
+  if(bridgeMode){wanted=true;await bridgeRefresh();return;}
   if(connecting) return;
   if(!navigator.bluetooth){message("Web Bluetooth is unavailable. Open this HTTPS page in Bluefy."); return;}
   connecting=true; wanted=true; clearTimeout(reconnectTimer);
@@ -89,6 +92,7 @@ function onDisconnected(){
   if(wanted) scheduleReconnect();
 }
 function disconnect(){
+  if(bridgeMode){wanted=false;ready=false;status("Hub paused");message("Tap Connect bed to resume this phone.");return;}
   wanted=false; clearTimeout(reconnectTimer);
   if(device?.gatt?.connected) device.gatt.disconnect();
   invalidate("Disconnected"); status("Disconnected"); message("Disconnected by user.");
@@ -141,6 +145,19 @@ async function onNotification(event){
   }
 }
 function send(key,...args){
+  if(bridgeMode){
+    if(!ready) return Promise.reject(Error("iPad bed connection is unavailable."));
+    Fuzion.command(key,args);
+    return fetch("/api/command?key="+encodeURIComponent(bridgeKey),{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key,args:args.map(String)})
+    }).then(async response=>{
+      const result=await response.json();
+      if(!response.ok) throw Error(result.error||"iPad command failed");
+      log("TX HUB",key+" "+args.join(" "));
+      setTimeout(bridgeRefresh,1200);
+      return "QUEUED";
+    });
+  }
   if(!ready) return Promise.reject(Error("Bed is disconnected."));
   const text=Fuzion.command(key,args);
   return new Promise((resolve,reject)=>{queue.push({text,resolve,reject}); drain();});
@@ -324,4 +341,19 @@ function tick(){
   }
 }
 setInterval(tick,15000);
-if(!navigator.bluetooth) message("Web Bluetooth is unavailable here. Open this HTTPS page in Bluefy.");
+async function bridgeRefresh(){
+  if(!bridgeMode || !wanted) return;
+  try{
+    const response=await fetch("/api/status?key="+encodeURIComponent(bridgeKey),{cache:"no-store"});
+    const data=await response.json();
+    if(!response.ok) throw Error(data.error||"iPad bridge unavailable");
+    ready=Boolean(data.connected);
+    backend.left=data.left.backend;backend.right=data.right.backend;
+    status(ready?"iPad connected":"iPad: "+data.status,ready);
+    message(ready?"Controlling bed through the iPad on home Wi-Fi.":"The iPad is reachable, but its bed Bluetooth is disconnected.");
+    document.dispatchEvent(new CustomEvent("bridge-status",{detail:data}));
+  } catch(error){ready=false;status("iPad unavailable");fail(error);}
+}
+if(bridgeMode){
+  wanted=true;bridgeRefresh();setInterval(bridgeRefresh,15000);
+} else if(!navigator.bluetooth) message("Web Bluetooth is unavailable here. Open this HTTPS page in Bluefy.");

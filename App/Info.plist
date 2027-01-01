@@ -13,6 +13,7 @@
     <key>CFBundleVersion</key><string>1</string>
     <key>LSRequiresIPhoneOS</key><true/>
     <key>NSBluetoothAlwaysUsageDescription</key><string>Connect locally to your Sleep Number bed.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Allow phones on your home Wi-Fi to reach this iPad's local bed controller.</string>
     <key>NSHealthShareUsageDescription</key><string>Read sleep stages, heart rate, HRV, breathing rate, and sleeping wrist temperature to show sleep insights and optionally adjust your bed.</string>
     <key>UIBackgroundModes</key>
     <array><string>bluetooth-central</string></array>

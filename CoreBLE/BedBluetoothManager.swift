@@ -214,12 +214,14 @@ import Combine
                     preview.footUntil = Date().addingTimeInterval(minutes * 60)
                 }
                 preview.known = true
+                preview.footKnown = true
             }
             if ["THMS", "CLMS"].contains(parts[0]) {
                 let raw = parts[2]
                 preview.mode = raw == "off" ? .off : raw.hasPrefix("heating") ? .warm : .cool
                 preview.intensity = raw.hasSuffix("med") ? .medium : raw.hasSuffix("high") ? .high : raw.hasSuffix("low") ? .low : .off
                 preview.known = true
+                preview.tempKnown = true
             }
             if bedSide == .left { visual.left = preview } else { visual.right = preview }
         }
