@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Berger Bluetooth Check</title>
+<style>
+body{margin:0;padding:24px;background:#000;color:#fff;font:20px/1.4 -apple-system,BlinkMacSystemFont,sans-serif}
+main{max-width:560px;margin:auto}h1{font-size:28px;color:#f59e0b}p{margin:12px 0}
+.result{padding:16px;margin:16px 0;border:1px solid #444;border-radius:12px;background:#111113;overflow-wrap:anywhere}
+button{display:block;width:100%;min-height:64px;margin:16px 0;padding:12px;border:2px solid #f59e0b;border-radius:12px;background:#111113;color:#fff;font:700 20px -apple-system,BlinkMacSystemFont,sans-serif}
+small{color:#aaa}
+</style>
+</head>
+<body><main>
+<h1>Bluetooth check</h1>
+<p>This page only checks your browser. It sends no commands to the bed.</p>
+<div class="result" id="status">Checking…</div>
+<button type="button" onclick="buttonTest()">1. Test this button</button>
+<button type="button" onclick="pickerTest()">2. Try Bluetooth picker</button>
+<div class="result" id="output">Result will appear here.</div>
+<small>Share a screenshot of this page if the picker does not open.</small>
+</main>
+<script>
+var statusBox=document.getElementById('status');
+var outputBox=document.getElementById('output');
+var hasBluetooth=!!(navigator.bluetooth && navigator.bluetooth.requestDevice);
+statusBox.textContent='Page: '+(location.protocol==='https:'?'Secure HTTPS':'Not HTTPS')+' | Bluetooth access: '+(hasBluetooth?'Available':'Unavailable');
+function buttonTest(){outputBox.textContent='Button works. Browser: '+navigator.userAgent;}
+function pickerTest(){
+  outputBox.textContent='Bluetooth button works. Checking picker…';
+  if(!hasBluetooth){outputBox.textContent='Bluetooth button works, but this browser has no Web Bluetooth access. Browser: '+navigator.userAgent;return;}
+  try{navigator.bluetooth.requestDevice({acceptAllDevices:true}).then(function(device){outputBox.textContent='Picker opened. You selected '+(device.name||'an unnamed device')+'. No connection was made.';},function(error){outputBox.textContent='Picker result: '+error.name+' — '+error.message;});}
+  catch(error){outputBox.textContent='Picker error: '+error.name+' — '+error.message;}
+}
+</script>
+</body></html>
