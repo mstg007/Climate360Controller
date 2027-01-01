@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f3f7fc">
+<meta name="theme-color" content="#062338">
 <title>Climate360 Controller</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="protocol.js"></script>
@@ -11,31 +11,41 @@
 <script defer src="dashboard.js"></script>
 </head>
 <body>
-<header><div><small>YOUR SMART BED</small><h1>Climate360</h1></div><span id="status" role="status">Disconnected</span></header>
+<header><div><small>CLIMATE360</small><h1>My Smart Bed</h1></div><button id="quickSettings" type="button">⚙ Settings</button></header>
 <main>
 <div data-page="bed">
+<div id="bedOverview">
 <div class="bed-hero">
-  <div class="hero-copy"><small>MY BED</small><h2>Find your comfort</h2><p>Personalize each side of your bed.</p></div>
-  <svg class="bed-art" viewBox="0 0 360 190" role="img" aria-label="Illustration of a split adjustable bed">
+  <button class="bed-number" data-select-side="left" aria-label="Select left side">50</button>
+  <svg class="bed-art" viewBox="0 0 260 100" role="img" aria-label="Illustration of a split adjustable bed">
     <defs>
-      <linearGradient id="mattress" x2=".8" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#c7daf1"/></linearGradient>
-      <linearGradient id="base" x2="0" y2="1"><stop stop-color="#6485ad"/><stop offset="1" stop-color="#365779"/></linearGradient>
-      <linearGradient id="pillow" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dce9fa"/></linearGradient>
+      <linearGradient id="mattress" x2="0" y2="1"><stop stop-color="#e9f5ff"/><stop offset="1" stop-color="#a1bad3"/></linearGradient>
+      <linearGradient id="base" x2="0" y2="1"><stop stop-color="#94acc2"/><stop offset="1" stop-color="#55758e"/></linearGradient>
     </defs>
-    <ellipse cx="180" cy="165" rx="144" ry="17" fill="#8aaed5" opacity=".22"/>
-    <path d="M54 84 228 46 319 99 140 148 54 103Z" fill="url(#base)"/>
-    <path d="M55 81 229 42 319 94 140 140 55 94Z" fill="#95b2d5"/>
-    <path d="M55 74 229 35 319 87 140 133 55 87Z" fill="url(#mattress)" stroke="#9fb9d8"/>
-    <path d="M55 74 229 35 319 87 140 133Z" fill="url(#mattress)" stroke="#a9c2df"/>
-    <path d="M97 104 273 61" fill="none" stroke="#8caed4" stroke-width="1.5" stroke-dasharray="4 3"/>
-    <path d="M66 73 111 62 143 80 98 92Z" fill="url(#pillow)" stroke="#b3cae5"/>
-    <path d="M113 62 158 51 190 69 145 81Z" fill="url(#pillow)" stroke="#b3cae5"/>
-    <path d="M145 136 311 94" stroke="#b7e9ff" stroke-width="3" stroke-linecap="round"/>
+    <g class="bed-half left-half"><path d="M8 49 28 27 130 27 130 83 8 83Z" fill="url(#base)"/>
+    <path d="M8 49 28 27 130 27 130 61 8 61Z" fill="url(#mattress)"/>
+    <rect x="8" y="58" width="122" height="14" fill="#b6ccdf"/>
+    <rect x="33" y="18" width="91" height="13" rx="5" fill="#dcebf7"/></g>
+    <g class="bed-half right-half"><path d="M130 27 232 27 252 49 252 83 130 83Z" fill="url(#base)"/>
+    <path d="M130 27 232 27 252 49 252 61 130 61Z" fill="url(#mattress)"/>
+    <rect x="130" y="58" width="122" height="14" fill="#b6ccdf"/>
+    <rect x="136" y="18" width="91" height="13" rx="5" fill="#dcebf7"/></g>
   </svg>
+  <button class="bed-number" data-select-side="right" aria-label="Select right side">50</button>
 </div>
+<div class="side-switch" role="group" aria-label="Select bed side">
+  <button type="button" data-side="left" aria-pressed="true">Left side</button>
+  <button type="button" data-side="right" aria-pressed="false">Right side</button>
+</div>
+<div id="controlTiles" class="control-tiles"></div>
+<p class="connection-line"><span id="status" role="status">Disconnected</span> <button id="quickConnect">Connect bed</button></p>
+</div>
+<div id="bedDetails" hidden>
+<button id="backToBed" type="button">‹ My Smart Bed</button><h2 id="detailTitle"></h2>
 <section><h2>Bluetooth</h2><div class="row"><button id="connect">Connect bed</button><button id="disconnect">Disconnect</button></div>
 <p id="message" role="alert">Open in Bluefy over HTTPS and select your bed.</p></section>
-<h2 class="section-title">Side controls</h2>
+<h2 class="section-title">Bed controls</h2>
+<div id="detailSides"></div>
 <div id="zones"></div>
 <section><h2>Overnight pressure</h2>
 <label><input type="checkbox" id="pressure"> Enable while page is active (10 PM–6 AM)</label>
@@ -43,6 +53,7 @@
 <section><h2>Adjustable base</h2><label>Side <select id="baseSide"><option>left</option><option>right</option></select></label>
 <div id="movement"></div><div class="row" id="presets"></div><button id="stop" class="danger">Stop movement</button></section>
 <section><h2>Under-bed light</h2><div class="row" id="lights"></div><label>Minutes <input id="lightMinutes" type="number" min="1" max="360" value="15"></label></section>
+</div>
 </div>
 <div data-page="routines" hidden>
 <h2 class="section-title">Bedtime routines</h2>
@@ -68,7 +79,7 @@
 </div>
 </main>
 <nav class="tabbar" aria-label="Main navigation">
-<button data-tab="bed" aria-current="page"><span>▰</span>Bed</button>
+<button data-tab="bed" aria-current="page"><span>◈</span>Smart Bed</button>
 <button data-tab="routines"><span>◷</span>Routines</button>
 <button data-tab="sleep"><span>☾</span>Sleep</button>
 <button data-tab="settings"><span>⚙</span>Settings</button>

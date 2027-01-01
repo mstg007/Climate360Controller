@@ -201,20 +201,32 @@ function button(label,action,cls=""){
 }
 function zone(side){
   const section=document.createElement("section");
-  section.innerHTML='<h2>'+side[0].toUpperCase()+side.slice(1)+' side</h2>'+
-    '<label>Core <select class="mode"><option>off</option><option>cool</option><option>warm</option></select></label>'+
-    '<label>Intensity <select class="level"><option>low</option><option selected>medium</option><option>high</option></select></label>'+
-    '<label>Minutes <input class="minutes" type="number" min="1" max="360" value="120"></label>'+
-    '<div class="coreAction"></div><label>Foot warmer <select class="foot">'+levels.map(l=>'<option>'+l+'</option>').join("")+'</select></label>'+
-    '<div class="footAction"></div><hr><label>Sleep Number <strong class="number"></strong></label>'+
-    '<input class="range" type="range" min="5" max="100" step="5"><div class="row actions"></div>'+
-    '<p id="reading-'+side+'">No reading yet</p>';
+  section.innerHTML=`
+    <h2>Sleep Number</h2>
+    <div class="dial" aria-hidden="true">
+      <svg viewBox="0 0 180 180"><circle class="dial-track" cx="90" cy="90" r="72"/>
+        <circle class="dial-progress" cx="90" cy="90" r="72" pathLength="100"/></svg>
+      <div class="dial-value"><strong class="number"></strong><span>Target</span></div>
+    </div>
+    <div class="dial-scale"><span>Soft</span><span>Firm</span></div>
+    <input class="range" type="range" min="5" max="100" step="5" aria-label="${side} Sleep Number">
+    <div class="row actions"></div><p id="reading-${side}">No bed reading yet</p>
+    <details class="remote-panel" open><summary><span class="panel-icon">◉</span> Temperature</summary>
+      <label>Core <select class="mode"><option>off</option><option>cool</option><option>warm</option></select></label>
+      <label>Intensity <select class="level"><option>low</option><option selected>medium</option><option>high</option></select></label>
+      <label>Timer (minutes) <input class="minutes" type="number" min="1" max="360" value="120"></label>
+      <div class="coreAction"></div>
+    </details>
+    <details class="remote-panel"><summary><span class="panel-icon">♨</span> Foot warming</summary>
+      <label>Level <select class="foot">${levels.map(l=>'<option>'+l+'</option>').join("")}</select></label>
+      <div class="footAction"></div>
+    </details>`;
   const find=cls=>section.querySelector("."+cls);
   const minutes=()=>Math.max(1,Math.min(360,Number(find("minutes").value)||120));
   find("coreAction").append(button("Apply core",()=>climate(side,find("mode").value,find("level").value,minutes())));
   find("footAction").append(button("Apply foot warmer",()=>foot(side,find("foot").value,minutes())));
   const range=find("range"), number=find("number");
-  function update(value){targets[side]=Number(value);range.value=value;number.textContent=value;store.set("targets",targets);}
+  function update(value){targets[side]=Number(value);range.value=value;number.textContent=value;section.style.setProperty("--dial-fill",String(Number(value)));store.set("targets",targets);}
   update(targets[side]);
   range.addEventListener("input",()=>update(range.value));
   const actions=find("actions");
