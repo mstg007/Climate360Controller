@@ -36,7 +36,7 @@ function invalidate(reason){
 async function connect(){
   if(bridgeMode){wanted=true;await bridgeRefresh();return;}
   if(connecting) return;
-  if(!navigator.bluetooth){message("Web Bluetooth is unavailable. Open this HTTPS page in Bluefy."); return;}
+  if(!navigator.bluetooth){status("Bluetooth unavailable");message("Web Bluetooth is unavailable. Open this HTTPS page in Bluefy."); return;}
   connecting=true; wanted=true; clearTimeout(reconnectTimer);
   try{
     status("Connecting…");
@@ -66,7 +66,7 @@ async function connect(){
       }
     }
     if(!bam) throw Error("BamKey characteristic unavailable.");
-    ready=true; status("Connected",true); message("Connected. Checking thermal modules.");
+    ready=true; status("Connected to Smart bed 00CB2E",true); message("Connected. Checking thermal modules.");
     for(const side of sides){
       send("THPG",side).then(reply=>{
         if(reply.startsWith("PASS:") && replyValues(reply)[0]==="true") backend[side]="heidi";

@@ -72,6 +72,7 @@ function timerPills(side,kind,values){
 const originalStatus=$("status"),originalConnect=$("quickConnect");
 const originalMessage=$("message");
 const overview=$("bedOverview"),grid=$("controlTiles");
+const oldConnectionLine=originalStatus.closest(".connection-line");
 overview.querySelector(".bed-hero").hidden=true;
 overview.querySelector(".side-switch").hidden=true;
 const shared=el("section","visual-card shared-bed");shared.id="sharedBed";
@@ -98,7 +99,7 @@ shared.append(actions(
 ));
 shared.append(originalMessage);
 overview.insertBefore(shared,grid);
-overview.querySelector(".connection-line")?.remove();
+oldConnectionLine?.remove();
 grid.className="side-columns";grid.replaceChildren();
 for(const side of sides){
   const column=el("div","side-column");column.id="column-"+side;
@@ -153,8 +154,6 @@ function render(){
   }
   wasConnected=ready;
   originalConnect.textContent=ready?"Connected":"Connect bed";originalConnect.disabled=ready;
-  originalStatus.textContent=ready?"Connected to Smart bed 00CB2E":"Reconnecting…";
-  originalStatus.classList.toggle("connected",ready);
   for(const side of sides){
     const root=$("column-"+side),s=sideUI[side];
     root.querySelector(".firm-number").textContent=targets[side];
