@@ -24,9 +24,22 @@ jobs:
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Climate360Controller.app Payload/
           zip -qry Climate360Controller.ipa Payload
+          mkdir -p HubPayload
+          cp -R build/Build/Products/Release-iphoneos/Climate360Controller.app HubPayload/
+          rm -rf HubPayload/Climate360Controller.app/Watch
+          mkdir -p HubPackage/Payload
+          mv HubPayload/Climate360Controller.app HubPackage/Payload/
+          cd HubPackage
+          zip -qry ../BergerClimate360-iPadHub.ipa Payload
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: Climate360Controller-unsigned-ipa
           path: Climate360Controller.ipa
+          if-no-files-found: error
+      - name: Upload iPad hub IPA without Watch extensions
+        uses: actions/upload-artifact@v4
+        with:
+          name: BergerClimate360-iPadHub-unsigned-ipa
+          path: BergerClimate360-iPadHub.ipa
           if-no-files-found: error
