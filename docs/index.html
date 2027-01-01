@@ -3,17 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#090b10">
+<meta name="theme-color" content="#f3f7fc">
 <title>Climate360 Controller</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="protocol.js"></script>
 <script defer src="controller.js"></script>
+<script defer src="dashboard.js"></script>
 </head>
 <body>
-<header><div><small>LOCAL BED CONTROL</small><h1>Climate360</h1></div><span id="status" role="status">Disconnected</span></header>
+<header><div><small>YOUR SMART BED</small><h1>Climate360</h1></div><span id="status" role="status">Disconnected</span></header>
 <main>
+<div data-page="bed">
+<div class="bed-hero">
+  <div class="hero-copy"><small>MY BED</small><h2>Find your comfort</h2><p>Personalize each side of your bed.</p></div>
+  <svg class="bed-art" viewBox="0 0 360 190" role="img" aria-label="Illustration of a split adjustable bed">
+    <defs>
+      <linearGradient id="mattress" x2=".8" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#c7daf1"/></linearGradient>
+      <linearGradient id="base" x2="0" y2="1"><stop stop-color="#6485ad"/><stop offset="1" stop-color="#365779"/></linearGradient>
+      <linearGradient id="pillow" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dce9fa"/></linearGradient>
+    </defs>
+    <ellipse cx="180" cy="165" rx="144" ry="17" fill="#8aaed5" opacity=".22"/>
+    <path d="M54 84 228 46 319 99 140 148 54 103Z" fill="url(#base)"/>
+    <path d="M55 81 229 42 319 94 140 140 55 94Z" fill="#95b2d5"/>
+    <path d="M55 74 229 35 319 87 140 133 55 87Z" fill="url(#mattress)" stroke="#9fb9d8"/>
+    <path d="M55 74 229 35 319 87 140 133Z" fill="url(#mattress)" stroke="#a9c2df"/>
+    <path d="M97 104 273 61" fill="none" stroke="#8caed4" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <path d="M66 73 111 62 143 80 98 92Z" fill="url(#pillow)" stroke="#b3cae5"/>
+    <path d="M113 62 158 51 190 69 145 81Z" fill="url(#pillow)" stroke="#b3cae5"/>
+    <path d="M145 136 311 94" stroke="#b7e9ff" stroke-width="3" stroke-linecap="round"/>
+  </svg>
+</div>
 <section><h2>Bluetooth</h2><div class="row"><button id="connect">Connect bed</button><button id="disconnect">Disconnect</button></div>
 <p id="message" role="alert">Open in Bluefy over HTTPS and select your bed.</p></section>
+<h2 class="section-title">Side controls</h2>
 <div id="zones"></div>
 <section><h2>Overnight pressure</h2>
 <label><input type="checkbox" id="pressure"> Enable while page is active (10 PM–6 AM)</label>
@@ -21,6 +43,9 @@
 <section><h2>Adjustable base</h2><label>Side <select id="baseSide"><option>left</option><option>right</option></select></label>
 <div id="movement"></div><div class="row" id="presets"></div><button id="stop" class="danger">Stop movement</button></section>
 <section><h2>Under-bed light</h2><div class="row" id="lights"></div><label>Minutes <input id="lightMinutes" type="number" min="1" max="360" value="15"></label></section>
+</div>
+<div data-page="routines" hidden>
+<h2 class="section-title">Bedtime routines</h2>
 <section><h2>SmartTemp schedule</h2><p>Runs only while this page is active and connected. Times use your phone’s local time.</p>
 <form id="scheduleForm"><label>Time <input id="scheduleTime" type="time" required value="22:00"></label>
 <label>Side <select id="scheduleSide"><option>left</option><option>right</option></select></label>
@@ -32,7 +57,21 @@
 <label><input type="checkbox" id="scheduleEnabled"> Enable schedule</label><ul id="scheduleList"></ul></section>
 <section><h2>Nightstand mode</h2><label><input type="checkbox" id="wake"> Request screen wake lock</label>
 <p>Keep Bluefy visible. Wake lock support varies and iOS may suspend the page. Automation is best effort.</p></section>
+</div>
+<div data-page="sleep" hidden>
+<section><small>SLEEP OVERVIEW</small><h2>Morning insights</h2>
+<p>Apple Health sleep stages and heart rate require a native HealthKit app with permission. Bluefy cannot read Apple Watch health data.</p>
+<p>View your sleep trends in the Health app on your iPhone.</p></section>
+</div>
+<div data-page="settings" hidden>
 <details><summary>BLE Debug Log</summary><button id="clearLog">Clear log</button><pre id="log" aria-live="off"></pre></details>
+</div>
 </main>
+<nav class="tabbar" aria-label="Main navigation">
+<button data-tab="bed" aria-current="page"><span>▰</span>Bed</button>
+<button data-tab="routines"><span>◷</span>Routines</button>
+<button data-tab="sleep"><span>☾</span>Sleep</button>
+<button data-tab="settings"><span>⚙</span>Settings</button>
+</nav>
 <footer>Local Bluetooth controller · Hardware behavior requires testing on your bed.</footer>
 </body></html>
