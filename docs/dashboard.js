@@ -71,6 +71,7 @@ function timerPills(side,kind,values){
 }
 const originalStatus=$("status"),originalConnect=$("quickConnect");
 const originalMessage=$("message");
+const originalTapFeedback=$("tapFeedback");
 const overview=$("bedOverview"),grid=$("controlTiles");
 const oldConnectionLine=originalStatus.closest(".connection-line");
 overview.querySelector(".bed-hero").hidden=true;
@@ -79,6 +80,7 @@ const shared=el("section","visual-card shared-bed");shared.id="sharedBed";
 shared.append(el("h2","","Shared Bed Controls"));
 const connection=el("div","connection-line");connection.append(originalStatus,originalConnect);shared.append(connection);
 shared.append(originalMessage);
+shared.append(originalTapFeedback);
 shared.append(el("h3","","Under-Bed Lighting"));
 const lightPreview=mattress("light-preview");shared.append(lightPreview);
 const lightLabel=el("p","", "No confirmed light setting");lightLabel.id="lightReading";shared.append(lightLabel);

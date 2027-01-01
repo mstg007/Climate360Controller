@@ -18,10 +18,14 @@ let pressure=store.get("pressure",false), lastPoll=0, fired=new Set();
 let pressureSides=store.get("pressureSides",{left:pressure,right:pressure});
 let pressureSlot="";
 const logLines=[];
+let logTimer=null;
 function log(direction, detail){
   logLines.push(new Date().toLocaleTimeString()+" "+direction+" "+detail);
   if(logLines.length>250) logLines.shift();
-  $("log").textContent=logLines.join("\n");
+  if(logTimer===null) logTimer=setTimeout(()=>{
+    logTimer=null;
+    $("log").textContent=logLines.join("\n");
+  },300);
 }
 function message(text){$("message").textContent=text;}
 function status(text, connected=false){
