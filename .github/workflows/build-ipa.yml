@@ -17,7 +17,7 @@ jobs:
         run: |
           xcodebuild -project Climate360Controller.xcodeproj \
             -scheme Climate360Controller -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
       - name: Package unsigned IPA
         run: |
