@@ -16,8 +16,9 @@ struct MainTabView: View {
                 Text("Berger Climate360").font(.headline)
                 Spacer()
                 Circle().fill(bed.connected ? BergerPalette.amber : BergerPalette.warm).frame(width: 8, height: 8)
-                Text(bed.connected ? "Connected" : (bed.hasSavedBed ? "Reconnecting..." : bed.status)).font(.caption)
-                if !bed.hasSavedBed && !bed.connected { Button("Scan") { bed.scan() }.font(.caption) }
+                Text(bed.connected ? "Connected" : bed.status).font(.caption)
+                if bed.setupPhase == .failed { Button("Retry") { bed.retryConnection() }.font(.caption) }
+                else if !bed.hasSavedBed && !bed.connected { Button("Scan") { bed.scan() }.font(.caption) }
                 Button { setup = true } label: { Label("Setup", systemImage: "gearshape") }.font(.caption)
             }
             .padding(.horizontal).padding(.vertical, 8)

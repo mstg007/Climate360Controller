@@ -2,11 +2,24 @@ import CoreBluetooth
 import Foundation
 import Combine
 
+enum BedSetupPhase: String, Equatable {
+    case starting = "Starting Bluetooth"
+    case searching = "Searching"
+    case connecting = "Bluetooth connecting"
+    case discovering = "Discovering services"
+    case securing = "Securing Bluetooth connection"
+    case subscribing = "Enabling notifications"
+    case verifying = "Verifying bed response"
+    case ready = "Ready for control"
+    case failed = "Connection needs attention"
+}
+
 @MainActor final class BedBluetoothManager: NSObject, ObservableObject {
     static let shared = BedBluetoothManager()
     @Published var connected = false
     @Published private(set) var hasSavedBed = UserDefaults.standard.string(forKey: "climate360.peripheralID") != nil
     @Published var status = "Starting Bluetooth…"
+    @Published private(set) var setupPhase: BedSetupPhase = .starting
     @Published var state = BedState()
     @Published var visual = BedVisualState()
     @Published var log: [BLELogEntry] = []
@@ -18,8 +31,16 @@ import Combine
     private var bamkey: CBCharacteristic?
     private var auth: CBCharacteristic?
     private var notifyCharacteristics: [CBUUID: CBCharacteristic] = [:]
-    private var pendingNotifications = Set<CBUUID>()
+    private var notificationQueue: [CBUUID] = []
+    private var activeNotificationUUID: CBUUID?
     private var bamkeyNotificationsReady = false
+    private var authSecurityRetries = 0
+    private var bamkeySecurityRetries = 0
+    private var bamkeyReadSecurityRetries = 0
+    private var transportReady = false
+    private var verificationPending = false
+    private var suppressReconnect = false
+    private var failedConnectAttempts = 0
     private var session: Data?
     private var ready = false
     private var queue: [String] = []
@@ -51,31 +72,89 @@ import Combine
         log.append(BLELogEntry(direction: direction, detail: detail))
         if log.count > 400 { log.removeFirst(log.count - 400) }
     }
+    private func transition(_ phase: BedSetupPhase, _ message: String) {
+        setupPhase = phase
+        status = message
+        append("STATE", "\(phase.rawValue): \(message)")
+    }
+    private func errorDetail(_ operation: String, _ uuid: CBUUID?, _ error: Error) -> String {
+        let value = error as NSError
+        return "\(operation) \(uuid?.uuidString ?? "-"): domain=\(value.domain) code=\(value.code) description=\(value.localizedDescription)"
+    }
+    private func isSecurityError(_ error: Error) -> Bool {
+        let value = error as NSError
+        return value.domain == CBATTErrorDomain && [
+            CBATTError.Code.insufficientAuthentication.rawValue,
+            CBATTError.Code.insufficientEncryption.rawValue,
+            CBATTError.Code.insufficientEncryptionKeySize.rawValue
+        ].contains(value.code)
+    }
+    private func failSetup(_ message: String, peripheral device: CBPeripheral? = nil) {
+        append("ERROR", message)
+        reset(message)
+        setupPhase = .failed
+        lastError = message
+        restoredPeripheral = false
+        if let device = device ?? peripheral {
+            suppressReconnect = device.state != .disconnected
+            peripheral = nil
+            device.delegate = nil
+            if device.state != .disconnected { central.cancelPeripheralConnection(device) }
+        }
+    }
+    func retryConnection() {
+        guard !simulation, central.state == .poweredOn else { return }
+        suppressReconnect = false
+        failedConnectAttempts = 0
+        if hasSavedBed { reconnectSaved() } else { scan() }
+    }
+    func exportDiagnostics() throws -> URL {
+        let lines = log.map { item in
+            var detail = item.detail
+            detail = detail.replacingOccurrences(of: "(?i)\\b[0-9a-f]{32,}\\b", with: "[hex redacted]", options: .regularExpression)
+            detail = detail.replacingOccurrences(of: "(?i)(?:\\b[0-9a-f]{2}\\s+){7,}[0-9a-f]{2}\\b", with: "[hex redacted]", options: .regularExpression)
+            detail = detail.replacingOccurrences(of: "(?i)(key=)[^\\s&]+", with: "$1[redacted]", options: .regularExpression)
+            return "\(item.date.formatted(.iso8601)) \(item.direction) \(detail)"
+        }
+        let report = (["Berger Climate360 BLE diagnostics", "Setup phase: \(setupPhase.rawValue)", "Status: \(status)", "Auth/session bytes and long hex values are redacted.", ""] + lines).joined(separator: "\n")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Berger-BLE-Diagnostics.txt")
+        try report.write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
     func scan() {
         guard !simulation, central.state == .poweredOn else { return }
-        status = "Scanning for \(FuzionConstants.localName)…"
+        transition(.searching, "Scanning for \(FuzionConstants.localName)…")
         central.scanForPeripherals(withServices: [FuzionConstants.service], options: nil)
     }
     private func reconnectSaved() {
         guard let raw = UserDefaults.standard.string(forKey: savedID), let id = UUID(uuidString: raw) else { scan(); return }
         if restoredPeripheral {
-            if let peripheral, peripheral.state == .disconnected { central.connect(peripheral, options: nil) }
+            if let peripheral {
+                transition(.connecting, "Reconnecting restored bed…")
+                if peripheral.state == .disconnected { central.connect(peripheral, options: nil) }
+                else if peripheral.state == .connected { transition(.discovering, "Discovering Fuzion service…"); peripheral.discoverServices([FuzionConstants.service]) }
+            } else { restoredPeripheral = false; reconnectSaved() }
             return
         }
-        status = "Reconnecting..."
+        transition(.connecting, "Reconnecting...")
         if let found = central.retrievePeripherals(withIdentifiers: [id]).first { connect(found) }
-        else { status = "Saved bed unavailable. Forget it to pair again." }
+        else { transition(.failed, "Saved bed unavailable. Retry nearby or forget it to pair again.") }
     }
     private func connect(_ device: CBPeripheral) {
         central.stopScan()
         peripheral = device
         device.delegate = self
-        status = hasSavedBed ? "Reconnecting..." : "Connecting…"
-        if device.state == .connected { device.discoverServices([FuzionConstants.service]) }
+        suppressReconnect = false
+        failedConnectAttempts = 0
+        transition(.connecting, hasSavedBed ? "Reconnecting..." : "Connecting…")
+        if device.state == .connected { transition(.discovering, "Discovering Fuzion service…"); device.discoverServices([FuzionConstants.service]) }
         else if device.state != .connecting { central.connect(device, options: nil) }
     }
     func forgetBed() {
-        if let peripheral { central?.cancelPeripheralConnection(peripheral) }
+        if let peripheral {
+            suppressReconnect = true
+            central?.cancelPeripheralConnection(peripheral)
+        }
         UserDefaults.standard.removeObject(forKey: savedID)
         hasSavedBed = false
         restoredPeripheral = false
@@ -85,7 +164,9 @@ import Combine
     }
     private func reset(_ message: String) {
         connected = false; ready = false; bamkey = nil; auth = nil; session = nil
-        notifyCharacteristics.removeAll(); pendingNotifications.removeAll(); bamkeyNotificationsReady = false
+        notifyCharacteristics.removeAll(); notificationQueue.removeAll(); activeNotificationUUID = nil
+        bamkeyNotificationsReady = false; authSecurityRetries = 0; bamkeySecurityRetries = 0; bamkeyReadSecurityRetries = 0
+        transportReady = false; verificationPending = false
         readbackActive = false
         queue.removeAll(); busy = false; writingFrame = false; urgentStopRequested = false
         commandGeneration += 1; currentCommand = nil; awaitingReply = false; readBuffer.removeAll()
@@ -113,12 +194,12 @@ import Combine
             append("SIM TX", text)
             currentCommand = nil; busy = false; writingFrame = false; pump(); return
         }
-        guard ready, let peripheral, let bamkey else { currentCommand = nil; busy = false; writingFrame = false; lastError = "Connection lost"; return }
+        guard transportReady, let peripheral, let bamkey else { currentCommand = nil; busy = false; writingFrame = false; lastError = "Connection lost"; return }
         let frame = FuzionProtocolCodec.frame(text)
         let chunkSize = max(1, peripheral.maximumWriteValueLength(for: .withoutResponse))
         Task { @MainActor in
             for start in stride(from: 0, to: frame.count, by: chunkSize) {
-                guard ready, generation == commandGeneration else { currentCommand = nil; busy = false; writingFrame = false; return }
+                guard transportReady, generation == commandGeneration else { currentCommand = nil; busy = false; writingFrame = false; return }
                 let chunk = frame.subdata(in: start..<min(start + chunkSize, frame.count))
                 append("TX", "\(bamkey.uuid): \(FuzionProtocolCodec.hex(chunk))  [\(text)]")
                 peripheral.writeValue(chunk, for: bamkey, type: .withoutResponse)
@@ -130,7 +211,11 @@ import Combine
             hintTimeout?.cancel()
             hintTimeout = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 8_000_000_000)
-                if !Task.isCancelled && awaitingReply && generation == commandGeneration { lastError = "No bed response for \(text)"; finishCommand() }
+                if !Task.isCancelled && awaitingReply && generation == commandGeneration {
+                    let message = "No bed response for \(text)"
+                    if verificationPending { failSetup(message) }
+                    else { lastError = message; finishCommand() }
+                }
             }
         }
     }
@@ -191,6 +276,25 @@ import Combine
     func light(_ level: Intensity, minutes: Int = 15) { send("UBLS", level.rawValue, String(minutes)) }
     private func parse(_ response: String) {
         append("REPLY", response)
+        if verificationPending {
+            let verifyValues = response.replacingOccurrences(of: "PASS:ACK", with: "").replacingOccurrences(of: "PASS:", with: "").split(separator: " ")
+            guard currentCommand == "SNCG left", response.hasPrefix("PASS:"), verifyValues.count >= 3,
+                  Int(verifyValues[1]) != nil, Int(verifyValues[2]) != nil else {
+                failSetup("Bed rejected the read-only setup check: \(response)")
+                return
+            }
+            verificationPending = false
+            ready = true; connected = true
+            transition(.ready, "Connected to \(FuzionConstants.localName)")
+            append("INFO", "Decoded bed reply to SNCG left; control is ready")
+            HealthKitSleepManager.shared.restoreRecoveryIfExpired()
+            if let peripheral { UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: savedID); hasSavedBed = true }
+            for side in BedSide.allCases {
+                send("THPG", side.rawValue); send("CLPG", side.rawValue); send("FWPG", side.rawValue)
+                send("SNCG", side.rawValue); send("THMG", side.rawValue); send("CLMG", side.rawValue); send("FWTG", side.rawValue)
+            }
+            send("UBLG")
+        }
         if response.hasPrefix("FAIL:") { lastError = response; return }
         guard let command = currentCommand, response.hasPrefix("PASS:") else { return }
         let parts = command.split(separator: " ").map(String.init)
@@ -255,15 +359,52 @@ import Combine
             if side == "left" { state.left.footWarmer = level } else { state.right.footWarmer = level }
         }
     }
-    private func finishNotificationSetup(for peripheral: CBPeripheral) {
-        guard pendingNotifications.isEmpty, !ready else { return }
-        guard bamkeyNotificationsReady else { reset("BamKey notification channel unavailable"); return }
-        ready = true; connected = true; status = "Connected"; append("INFO", "Authenticated Fuzion connection")
-        HealthKitSleepManager.shared.restoreRecoveryIfExpired()
-        UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: savedID)
-        hasSavedBed = true
-        for side in BedSide.allCases { send("THPG", side.rawValue); send("CLPG", side.rawValue); send("FWPG", side.rawValue); send("SNCG", side.rawValue); send("THMG", side.rawValue); send("CLMG", side.rawValue); send("FWTG", side.rawValue) }
-        send("UBLG")
+    private func advanceNotificationSetup(for device: CBPeripheral) {
+        guard activeNotificationUUID == nil else { return }
+        if !bamkeyNotificationsReady {
+            guard let characteristic = notifyCharacteristics[FuzionConstants.bamkey] else { failSetup("BamKey notification characteristic missing", peripheral: device); return }
+            activeNotificationUUID = characteristic.uuid
+            if characteristic.isNotifying { completeNotification(for: characteristic, error: nil, device: device) }
+            else { append("NOTIFY", "Request \(characteristic.uuid)"); device.setNotifyValue(true, for: characteristic) }
+            return
+        }
+        if !notificationQueue.isEmpty {
+            let uuid = notificationQueue.removeFirst()
+            guard let characteristic = notifyCharacteristics[uuid] else { advanceNotificationSetup(for: device); return }
+            activeNotificationUUID = uuid
+            if characteristic.isNotifying { completeNotification(for: characteristic, error: nil, device: device) }
+            else { append("NOTIFY", "Request \(characteristic.uuid)"); device.setNotifyValue(true, for: characteristic) }
+            return
+        }
+        guard !verificationPending, !ready else { return }
+        transportReady = true
+        verificationPending = true
+        transition(.verifying, "Checking for a bed response…")
+        do { queue.append(try FuzionProtocolCodec.command("SNCG", ["left"])); pump() }
+        catch { failSetup("Could not prepare read-only bed check: \(error.localizedDescription)", peripheral: device) }
+    }
+    private func completeNotification(for characteristic: CBCharacteristic, error: Error?, device: CBPeripheral) {
+        guard activeNotificationUUID == characteristic.uuid else { return }
+        activeNotificationUUID = nil
+        if let error {
+            let detail = errorDetail("Notify", characteristic.uuid, error)
+            append("ERROR", detail)
+            if characteristic.uuid == FuzionConstants.bamkey {
+                if isSecurityError(error), bamkeySecurityRetries < 1 {
+                    bamkeySecurityRetries += 1
+                    append("SECURITY", "Retrying BamKey notification after pairing response (1/1)")
+                    advanceNotificationSetup(for: device)
+                } else { failSetup(detail, peripheral: device) }
+                return
+            }
+        } else if characteristic.isNotifying {
+            append("INFO", "Notify enabled: \(characteristic.uuid)")
+            if characteristic.uuid == FuzionConstants.bamkey { bamkeyNotificationsReady = true }
+        } else if characteristic.uuid == FuzionConstants.bamkey {
+            failSetup("BamKey notification did not enable", peripheral: device)
+            return
+        } else { append("WARN", "Optional notification did not enable: \(characteristic.uuid)") }
+        advanceNotificationSetup(for: device)
     }
 }
 
@@ -271,7 +412,7 @@ extension BedBluetoothManager: CBCentralManagerDelegate, CBPeripheralDelegate {
     nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
         Task { @MainActor in
             if central.state == .poweredOn { reconnectSaved() }
-            else { reset("Bluetooth unavailable: \(central.state.rawValue)") }
+            else { reset("Bluetooth unavailable: \(central.state.rawValue)"); setupPhase = .failed }
         }
     }
     nonisolated func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
@@ -282,8 +423,8 @@ extension BedBluetoothManager: CBCentralManagerDelegate, CBPeripheralDelegate {
             restoredPeripheral = true
             peripheral = device
             device.delegate = self
-            status = "Reconnecting..."
-            if device.state == .connected { device.discoverServices([FuzionConstants.service]) }
+            transition(.connecting, "Restoring bed connection…")
+            if device.state == .connected { transition(.discovering, "Discovering Fuzion service…"); device.discoverServices([FuzionConstants.service]) }
             else if device.state == .disconnected && central.state == .poweredOn { central.connect(device, options: nil) }
         }
     }
@@ -296,72 +437,103 @@ extension BedBluetoothManager: CBCentralManagerDelegate, CBPeripheralDelegate {
     }
     nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         Task { @MainActor in
-            status = "Discovering Fuzion service…"
+            guard self.peripheral?.identifier == peripheral.identifier else { return }
+            failedConnectAttempts = 0
+            transition(.discovering, "Discovering Fuzion service…")
             peripheral.discoverServices([FuzionConstants.service])
         }
     }
     nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         Task { @MainActor in
-            reset(error?.localizedDescription ?? "Connection failed")
-            if hasSavedBed { status = "Reconnecting..."; central.connect(peripheral, options: nil) }
-            else { self.peripheral = nil; scan() }
+            guard self.peripheral?.identifier == peripheral.identifier else { return }
+            let detail = error.map { errorDetail("Connect", nil, $0) } ?? "Connection failed"
+            append("ERROR", detail)
+            reset(detail)
+            failedConnectAttempts += 1
+            if hasSavedBed && failedConnectAttempts <= 2 {
+                transition(.connecting, "Retrying Bluetooth connection (\(failedConnectAttempts)/2)…")
+                central.connect(peripheral, options: nil)
+            } else { failSetup(detail, peripheral: peripheral) }
         }
     }
     nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         Task { @MainActor in
-            guard UserDefaults.standard.string(forKey: savedID) == peripheral.identifier.uuidString else { return }
-            reset("Reconnecting...")
-            central.connect(peripheral, options: nil)
+            if let error { append("ERROR", errorDetail("Disconnect", nil, error)) }
+            if suppressReconnect { suppressReconnect = false; return }
+            guard self.peripheral?.identifier == peripheral.identifier else { return }
+            reset("Bluetooth disconnected")
+            if hasSavedBed {
+                transition(.connecting, "Reconnecting…")
+                central.connect(peripheral, options: nil)
+            } else {
+                self.peripheral = nil
+                scan()
+            }
         }
     }
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         Task { @MainActor in
-            guard error == nil, let service = peripheral.services?.first(where: { $0.uuid == FuzionConstants.service }) else { reset("Fuzion service missing"); return }
+            guard self.peripheral?.identifier == peripheral.identifier else { return }
+            if let error { failSetup(errorDetail("Discover service", FuzionConstants.service, error), peripheral: peripheral); return }
+            guard let service = peripheral.services?.first(where: { $0.uuid == FuzionConstants.service }) else { failSetup("Fuzion service missing", peripheral: peripheral); return }
             peripheral.discoverCharacteristics(FuzionConstants.allCharacteristics, for: service)
         }
     }
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         Task { @MainActor in
-            guard error == nil, let chars = service.characteristics else { reset("GATT discovery failed"); return }
+            guard self.peripheral?.identifier == peripheral.identifier else { return }
+            if let error { failSetup(errorDetail("Discover characteristics", service.uuid, error), peripheral: peripheral); return }
+            guard let chars = service.characteristics else { failSetup("GATT discovery returned no characteristics", peripheral: peripheral); return }
             auth = chars.first { $0.uuid == FuzionConstants.auth }
             bamkey = chars.first { $0.uuid == FuzionConstants.bamkey }
             notifyCharacteristics = Dictionary(uniqueKeysWithValues: chars.filter { FuzionConstants.notifyCharacteristics.contains($0.uuid) }.map { ($0.uuid, $0) })
             guard let auth, let bamkey, auth.properties.contains(.read), bamkey.properties.contains([.read, .notify, .writeWithoutResponse]),
                   let transfer = chars.first(where: { $0.uuid == FuzionConstants.transferInfo }), transfer.properties.contains(.read),
-                  FuzionConstants.notifyCharacteristics.allSatisfy({ notifyCharacteristics[$0]?.properties.contains(.notify) == true }) else { reset("Required GATT characteristics or properties missing"); return }
+                  notifyCharacteristics[FuzionConstants.bamkey]?.properties.contains(.notify) == true else { failSetup("Required GATT characteristics or properties missing", peripheral: peripheral); return }
             for characteristic in chars { append("GATT", "\(characteristic.uuid): \(characteristic.properties.rawValue)") }
-            status = "Authenticating; accept Bluetooth pairing if prompted…"
+            transition(.securing, "Reading Auth; accept Bluetooth pairing if prompted…")
             append("READ", "\(auth.uuid): Auth session request")
             peripheral.readValue(for: auth)
         }
     }
     nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         Task { @MainActor in
-            guard pendingNotifications.contains(characteristic.uuid) else { return }
-            pendingNotifications.remove(characteristic.uuid)
-            if let error { append("ERROR", "Notify \(characteristic.uuid): \(error.localizedDescription)") }
-            else if characteristic.isNotifying { append("INFO", "Notify enabled: \(characteristic.uuid)") }
-            if characteristic.uuid == FuzionConstants.bamkey { bamkeyNotificationsReady = error == nil && characteristic.isNotifying }
-            finishNotificationSetup(for: peripheral)
+            guard self.peripheral?.identifier == peripheral.identifier else { return }
+            completeNotification(for: characteristic, error: error, device: peripheral)
         }
     }
     nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         Task { @MainActor in
-            if let error { lastError = error.localizedDescription; if characteristic.uuid == FuzionConstants.auth { reset("Authentication failed") }; return }
+            guard self.peripheral?.identifier == peripheral.identifier else { return }
+            if let error {
+                let detail = errorDetail("Read", characteristic.uuid, error)
+                append("ERROR", detail)
+                if characteristic.uuid == FuzionConstants.auth {
+                    if isSecurityError(error), authSecurityRetries < 1 {
+                        authSecurityRetries += 1
+                        append("SECURITY", "Retrying Auth read after pairing response (1/1)")
+                        peripheral.readValue(for: characteristic)
+                    } else { failSetup(detail, peripheral: peripheral) }
+                } else if characteristic.uuid == FuzionConstants.bamkey {
+                    if isSecurityError(error), bamkeyReadSecurityRetries < 1 {
+                        bamkeyReadSecurityRetries += 1
+                        append("SECURITY", "Retrying BamKey response read after pairing response (1/1)")
+                        peripheral.readValue(for: characteristic)
+                    } else { failSetup(detail, peripheral: peripheral) }
+                } else { lastError = detail }
+                return
+            }
             guard let value = characteristic.value else { return }
-            append("RX", "\(characteristic.uuid): \(FuzionProtocolCodec.hex(value))")
+            if characteristic.uuid == FuzionConstants.auth { append("RX", "\(characteristic.uuid): Auth value received (\(value.count) bytes; redacted)") }
+            else if characteristic.uuid == FuzionConstants.bamkey && value.count == 16 { append("RX", "\(characteristic.uuid): 16-byte session marker (redacted)") }
+            else { append("RX", "\(characteristic.uuid): \(FuzionProtocolCodec.hex(value))") }
             if characteristic.uuid == FuzionConstants.auth {
-                guard FuzionProtocolCodec.validSession(value) else { reset("Invalid Auth session"); return }
+                guard FuzionProtocolCodec.validSession(value) else { failSetup("Invalid Auth session (\(value.count) bytes)", peripheral: peripheral); return }
                 session = value
-                pendingNotifications = Set(FuzionConstants.notifyCharacteristics)
-                for uuid in FuzionConstants.notifyCharacteristics {
-                    guard let characteristic = notifyCharacteristics[uuid] else { continue }
-                    if characteristic.isNotifying {
-                        pendingNotifications.remove(uuid)
-                        if uuid == FuzionConstants.bamkey { bamkeyNotificationsReady = true }
-                    } else { peripheral.setNotifyValue(true, for: characteristic) }
-                }
-                finishNotificationSetup(for: peripheral)
+                authSecurityRetries = 0
+                notificationQueue = FuzionConstants.notifyCharacteristics.filter { $0 != FuzionConstants.bamkey && notifyCharacteristics[$0]?.properties.contains(.notify) == true }
+                transition(.subscribing, "Enabling BamKey notifications…")
+                advanceNotificationSetup(for: peripheral)
             } else if characteristic.uuid == FuzionConstants.bamkey {
                 if value.count == 16 && (value == session || value == Data(repeating: 0, count: 16)) {
                     readBuffer.removeAll(); readbackActive = true; append("READ", "\(characteristic.uuid): response")
