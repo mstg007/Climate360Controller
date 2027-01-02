@@ -37,14 +37,30 @@ struct SmartBedDashboard: View {
                     }.frame(maxWidth: .infinity, minHeight: 56).buttonStyle(.bordered)
                 }
             }
+            Text("Shared Foot Elevation").font(.title2.bold())
+            Text("Moves the foot of both sides together. Hold to move, release to stop; 3-second safety stop.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                MovementHoldButton(bed: bed, side: .right, actuator: "foot", up: true, title: "Foot Up")
+                MovementHoldButton(bed: bed, side: .right, actuator: "foot", up: false, title: "Foot Down")
+            }
+            if bed.movementActuator == "foot" { Text(bed.movementStatus).font(.caption.bold()).foregroundStyle(BergerPalette.amber) }
+            Text("Shared Base Presets").font(.title2.bold())
+            HStack {
+                Button("Flat") { bed.preset(.right, .flat) }
+                Button("Zero G") { bed.preset(.right, .zeroG) }
+                Button("Snore") { bed.preset(.right, .snore) }
+            }.buttonStyle(.bordered)
+            Button("Emergency Stop All Movement") { bed.stopMovement() }
+                .buttonStyle(.bordered).tint(BergerPalette.warm)
             HStack {
                 Button {
                     bed.stopMovement()
                     for side in BedSide.allCases {
                         bed.setClimate(side, mode: .off, intensity: .off)
                         bed.setFootWarmer(side, .off)
-                        bed.preset(side, .flat)
                     }
+                    bed.preset(.right, .flat)
                     bed.light(.off)
                 } label: {
                     Label("All Flat & Off", systemImage: "stop.fill").frame(maxWidth: .infinity, minHeight: 56)
@@ -171,17 +187,13 @@ private struct SideControlsView: View {
     private var positionCard: some View {
         card("Side Position & Elevation", "bed.double") {
             BasePreview(head: visual.head, foot: visual.footPosition)
-            Text(visual.head == nil || visual.footPosition == nil ? "Live position not available" : "Last commanded position")
+            Text(visual.head == nil ? "Live head position not available" : "Last commanded head position")
                 .font(.caption).foregroundStyle(.secondary)
-            if bed.movementSide == side { Text(bed.movementStatus).font(.caption.bold()).foregroundStyle(BergerPalette.amber) }
+            if bed.movementSide == side, bed.movementActuator == "head", !bed.movementStatus.isEmpty { Text(bed.movementStatus).font(.caption.bold()).foregroundStyle(BergerPalette.amber) }
             HStack {
-                action("Flat", "bed.double") { bed.preset(side, .flat) }
-                action("Zero G", "figure.seated") { bed.preset(side, .zeroG) }
-                action("Snore", "moon") { bed.preset(side, .snore) }
+                MovementHoldButton(bed: bed, side: side, actuator: "head", up: true, title: "Head Up")
+                MovementHoldButton(bed: bed, side: side, actuator: "head", up: false, title: "Head Down")
             }
-            HStack { hold("Head Up", "head", true); hold("Head Down", "head", false) }
-            HStack { hold("Foot Up", "foot", true); hold("Foot Down", "foot", false) }
-            action("Stop movement", "stop.fill", BergerPalette.warm) { bed.stopMovement() }
         }
     }
     private var pressureCard: some View {
@@ -224,14 +236,5 @@ private struct SideControlsView: View {
                     .tint(value.wrappedValue == minutes ? BergerPalette.amber : .gray)
             }
         }.accessibilityLabel("Timer duration")
-    }
-    private func hold(_ title: String, _ part: String, _ up: Bool) -> some View {
-        Label(title, systemImage: up ? "arrow.up" : "arrow.down")
-            .font(.headline).frame(maxWidth: .infinity, minHeight: 56)
-            .background(BergerPalette.border, in: RoundedRectangle(cornerRadius: 12))
-            .onLongPressGesture(minimumDuration: 0.05, maximumDistance: 40, pressing: { pressing in
-                if pressing { bed.beginMovementHold(side, actuator: part, up: up) } else { bed.endMovementHold() }
-            }, perform: {})
-            .accessibilityLabel("\(title), hold to move")
     }
 }

@@ -27,6 +27,7 @@ enum BedSetupPhase: String, Equatable {
     @Published var lastError: String?
     @Published private(set) var movementStatus = ""
     @Published private(set) var movementSide: BedSide?
+    @Published private(set) var movementActuator: String?
     var writeDelay: TimeInterval = 0.1
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -52,6 +53,7 @@ enum BedSetupPhase: String, Equatable {
     private var heldMovementCommand: String?
     private var heldMovementWasSent = false
     private var movementAccepted: Bool?
+    private var movementSafetyTask: Task<Void, Never>?
     private var commandGeneration = 0
     private var currentCommand: String?
     private var awaitingReply = false
@@ -176,7 +178,8 @@ enum BedSetupPhase: String, Equatable {
         queue.removeAll(); busy = false; writingFrame = false; urgentStopRequested = false
         heldMovementCommand = nil; heldMovementWasSent = false
         movementAccepted = nil
-        movementStatus = "Bed disconnected"; movementSide = nil
+        movementSafetyTask?.cancel(); movementSafetyTask = nil
+        movementStatus = "Bed disconnected"; movementSide = nil; movementActuator = nil
         commandGeneration += 1; currentCommand = nil; awaitingReply = false; readBuffer.removeAll()
         hintTimeout?.cancel(); status = message
         visual = BedVisualState()
@@ -223,6 +226,15 @@ enum BedSetupPhase: String, Equatable {
                     heldMovementWasSent = true
                     movementStatus = "Move command sent; release to request stop"
                     append("MOVE", "\(text): frame started")
+                    movementSafetyTask?.cancel()
+                    movementSafetyTask = Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 3_000_000_000)
+                        if !Task.isCancelled, heldMovementCommand == text, heldMovementWasSent {
+                            movementStatus = "Safety stop requested after 3 seconds"
+                            append("MOVE", "Safety stop requested after 3-second hold")
+                            stopMovement(preserveMoveResult: true)
+                        }
+                    }
                 }
                 if start + chunkSize < frame.count { try? await Task.sleep(nanoseconds: 50_000_000) }
             }
@@ -272,6 +284,7 @@ enum BedSetupPhase: String, Equatable {
         let key = backend == "frosty" ? "CLMS" : "THMS"
         let level = intensity == .medium ? "med" : intensity.rawValue
         let raw = mode == .off ? "off" : (mode == .warm ? "heating_push_" : "cooling_pull_") + level
+        append("TEMP", "Requested \(side.rawValue) \(mode.rawValue) \(intensity.rawValue) via \(key)")
         send(key, side.rawValue, raw, String(mode == .off ? 0 : minutes))
     }
     func setFootWarmer(_ side: BedSide, _ level: Intensity, minutes: Int = 120) {
@@ -291,6 +304,7 @@ enum BedSetupPhase: String, Equatable {
             heldMovementWasSent = false
             movementAccepted = nil
             movementSide = side
+            movementActuator = actuator
             movementStatus = busy ? "Waiting for bed; keep holding" : "Sending move command…"
             append("MOVE", "\(text): queued while button held")
             queue.insert(text, at: 0)
@@ -299,6 +313,7 @@ enum BedSetupPhase: String, Equatable {
     }
     func endMovementHold() {
         guard let heldMovementCommand else { return }
+        movementSafetyTask?.cancel(); movementSafetyTask = nil
         self.heldMovementCommand = nil
         queue.removeAll { $0 == heldMovementCommand }
         if heldMovementWasSent {
@@ -316,7 +331,12 @@ enum BedSetupPhase: String, Equatable {
         }
         heldMovementWasSent = false
     }
+    func releaseMovementOrStop() {
+        if heldMovementCommand == nil { stopMovement() }
+        else { endMovementHold() }
+    }
     func stopMovement(preserveMoveResult: Bool = false) {
+        movementSafetyTask?.cancel(); movementSafetyTask = nil
         heldMovementCommand = nil
         if !preserveMoveResult { movementAccepted = nil }
         queue.removeAll()
@@ -371,11 +391,23 @@ enum BedSetupPhase: String, Equatable {
         if parts.first == "SNCG" { visual.lastPressureCheck = Date() }
         if parts.first == "UBLS", parts.count > 1 { visual.light = Intensity(rawValue: parts[1]) }
         if parts.first == "ACTS", parts.count > 3 {
-            if parts[2] == "head" { visual.head = Int(parts[3]) } else { visual.foot = Int(parts[3]) }
+            if parts[2] == "head" { visual.head = Int(parts[3]) }
+            else {
+                visual.foot = Int(parts[3])
+                visual.left.footPosition = Int(parts[3]); visual.right.footPosition = Int(parts[3])
+            }
         }
         if parts.first == "ACSP", parts.count > 2 {
             visual.head = parts[2] == "flat" ? 0 : nil
             visual.foot = parts[2] == "flat" ? 0 : nil
+            visual.left.footPosition = visual.foot; visual.right.footPosition = visual.foot
+        }
+        if ["THMS", "CLMS"].contains(parts.first ?? ""), parts.count > 2 {
+            // A set acknowledgement is not a report of either side's actual setting.
+            for bedSide in BedSide.allCases {
+                let backend = bedSide == .left ? state.left.thermalBackend : state.right.thermalBackend
+                send(backend == "frosty" ? "CLMG" : "THMG", bedSide.rawValue)
+            }
         }
         if let bedSide = BedSide(rawValue: side), parts.count > 2 {
             var preview = bedSide == .left ? visual.left : visual.right
@@ -396,13 +428,6 @@ enum BedSetupPhase: String, Equatable {
                 preview.head = parts[2] == "flat" ? 0 : nil
                 preview.footPosition = parts[2] == "flat" ? 0 : nil
             }
-            if ["THMS", "CLMS"].contains(parts[0]) {
-                let raw = parts[2]
-                preview.mode = raw == "off" ? .off : raw.hasPrefix("heating") ? .warm : .cool
-                preview.intensity = raw.hasSuffix("med") ? .medium : raw.hasSuffix("high") ? .high : raw.hasSuffix("low") ? .low : .off
-                preview.known = true
-                preview.tempKnown = true
-            }
             if bedSide == .left { visual.left = preview } else { visual.right = preview }
         }
         if parts.first == "THPG", values.first == "true" { if side == "left" { state.left.thermalBackend = "heidi" } else { state.right.thermalBackend = "heidi" } }
@@ -418,10 +443,19 @@ enum BedSetupPhase: String, Equatable {
         }
         if parts.first == "UBLG", let first = values.first, let level = Intensity(rawValue: first) { state.base.light = level }
         if ["THMG", "CLMG"].contains(parts.first ?? ""), let raw = values.first {
+            let backend = side == "left" ? state.left.thermalBackend : state.right.thermalBackend
+            guard (parts.first == "THMG" && backend == "heidi") ||
+                  (parts.first == "CLMG" && backend == "frosty") else { return }
             let mode: ClimateMode = raw.hasPrefix("heating") ? .warm : (raw.hasPrefix("cooling") ? .cool : .off)
             let intensity: Intensity = raw.hasSuffix("low") ? .low : (raw.hasSuffix("med") ? .medium : (raw.hasSuffix("high") ? .high : .off))
-            if side == "left" { state.left.climate = mode; state.left.intensity = intensity }
-            else { state.right.climate = mode; state.right.intensity = intensity }
+            if side == "left" {
+                state.left.climate = mode; state.left.intensity = intensity
+                visual.left.mode = mode; visual.left.intensity = intensity; visual.left.tempKnown = true
+            } else {
+                state.right.climate = mode; state.right.intensity = intensity
+                visual.right.mode = mode; visual.right.intensity = intensity; visual.right.tempKnown = true
+            }
+            append("TEMP", "Bed reported \(side) \(mode.rawValue) \(intensity.rawValue) via \(parts[0])")
         }
         if parts.first == "FWTG", let first = values.first, let level = Intensity(rawValue: first) {
             if side == "left" { state.left.footWarmer = level } else { state.right.footWarmer = level }

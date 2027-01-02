@@ -39,9 +39,6 @@ struct FirmnessAndBaseView: View {
         }
     }
     private func hold(_ title: String, actuator: String, up: Bool) -> some View {
-        Text(title).frame(maxWidth: .infinity, minHeight: 58).background(BergerPalette.border, in: RoundedRectangle(cornerRadius: 12))
-            .onLongPressGesture(minimumDuration: 0.05, maximumDistance: 40, pressing: { pressing in
-                if pressing { bed.beginMovementHold(side, actuator: actuator, up: up) } else { bed.endMovementHold() }
-            }, perform: {})
+        MovementHoldButton(bed: bed, side: actuator == "foot" ? .right : side, actuator: actuator, up: up, title: title)
     }
 }

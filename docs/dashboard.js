@@ -23,6 +23,26 @@ function el(tag,cls,textValue){
 }
 function action(label,handler,cls=""){const b=button(label,handler,cls);b.type="button";return b;}
 function actions(...buttons){const r=el("div","visual-actions");r.append(...buttons);return r;}
+function movementButton(label,side,part,target){
+  const b=action(label,()=>{},"move");
+  let held=false,timer=null,startPromise=null;
+  const release=()=>{
+    if(!held)return;
+    held=false;clearTimeout(timer);b.classList.remove("holding");
+    $("movementReading").textContent="Stop requested; check the bed.";
+    if(bridgeMode)Promise.resolve(startPromise).finally(stop);
+    else stop();
+  };
+  b.addEventListener("pointerdown",event=>{
+    if(held)return;
+    held=true;b.classList.add("holding");b.setPointerCapture(event.pointerId);
+    $("movementReading").textContent="Holding "+label+"; release to stop.";
+    startPromise=sendUI("ACTS",side,part,target);
+    timer=setTimeout(release,3000);
+  });
+  for(const name of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(name,release);
+  return b;
+}
 function card(parent,title){
   const c=el("section","visual-card");c.append(el("h2","",title));parent.append(c);return c;
 }
@@ -31,7 +51,7 @@ function thermal(side,mode,level){
   identifyThermal(side).then(module=>{
     if(mode==="warm"&&module!=="heidi") throw Error("Heating unavailable for this side");
     const raw=mode==="off"?"off":(mode==="warm"?"heating_push_":"cooling_pull_")+(level==="medium"?"med":level);
-    sendUI(module==="frosty"?"CLMS":"THMS",side,raw,mode==="off"?0:timerState[side].core);
+    return sendUI(module==="frosty"?"CLMS":"THMS",side,raw,mode==="off"?0:timerState[side].core);
   }).catch(fail);
 }
 function footCommand(side,level){sendUI("FWTS",side,level,level==="off"?0:timerState[side].foot);}
@@ -85,10 +105,18 @@ shared.append(el("h3","","Under-Bed Lighting"));
 const lightPreview=mattress("light-preview");shared.append(lightPreview);
 const lightLabel=el("p","", "No confirmed light setting");lightLabel.id="lightReading";shared.append(lightLabel);
 shared.append(actions(...levels.map(l=>action(l==="medium"?"Med":l,()=>sendUI("UBLS",l,l==="off"?0:15)))));
+const sharedBase=card(shared,"Shared Base Position");
+sharedBase.append(el("p","","Ric and Anna have separate heads. Foot elevation and these presets move both sides. Hold to move, release to stop; 3-second safety stop."));
+sharedBase.append(actions(movementButton("Foot Up","right","foot",100),movementButton("Foot Down","right","foot",0)));
+const movementReading=el("p","status-badge","Hold a movement button; release to stop.");
+movementReading.id="movementReading";sharedBase.append(movementReading);
+sharedBase.append(actions(...[["Flat","flat"],["Zero G","zero_g"],["Snore","snore"]].map(([label,value])=>action(label,()=>sendUI("ACSP","right",value,0)))));
+sharedBase.append(action("Emergency Stop All Movement",stop,"danger"));
 shared.append(actions(
   action("All Flat & Off",()=>{
     stop();
-    for(const side of sides){thermal(side,"off","off");footCommand(side,"off");sendUI("ACSP",side,"flat",0)}
+    for(const side of sides){thermal(side,"off","off");footCommand(side,"off")}
+    sendUI("ACSP","right","flat",0);
     sendUI("UBLS","off",0);
   },"danger"),
   action("Start Overnight Routine",()=>{
@@ -125,19 +153,9 @@ for(const side of sides){
   foot.append(mattress("foot-preview"),levelBars("foot-bars"),el("p","foot-reading","No confirmed setting"));
   foot.append(actions(...levels.map(level=>action(level==="medium"?"Med":level,()=>footCommand(side,level)))));
   foot.append(el("p","timer-label","Auto-off timer"),timerPills(side,"foot",[60,120,240,360]));
-  const base=card(column,"Side Position & Elevation");
+  const base=card(column,"Head Position");
   base.append(profile(),el("p","base-reading","Position not reported"));
-  base.append(actions(...[["Flat","flat"],["Zero G","zero_g"],["Snore","snore"]].map(([label,value])=>action(label,()=>sendUI("ACSP",side,value,0)))));
-  for(const part of ["head","foot"]){
-    const row=actions(...["Up","Down"].map((direction,i)=>{
-      const b=action(part+" "+direction,()=>{},"move");
-      let held=false;
-      b.addEventListener("pointerdown",event=>{held=true;b.setPointerCapture(event.pointerId);sendUI("ACTS",side,part,i?0:100)});
-      for(const name of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(name,()=>{if(held){held=false;stop()}});
-      return b;
-    }));base.append(row);
-  }
-  base.append(action("Stop movement",stop,"danger"));
+  base.append(actions(movementButton("Head Up",side,"head",100),movementButton("Head Down",side,"head",0)));
   const responsive=card(column,"Responsive Air");
   responsive.append(el("p","status-badge pressure-reading","Off"));
   const toggle=action("Turn On",()=>{
@@ -184,14 +202,32 @@ document.addEventListener("bed-reply",({detail:{text,reply}})=>{
   if(sides.includes(side)){
     const state=sideUI[side];
     if(key==="FWTS"){state.foot=value;state.footKnown=true;state.footEnd=value==="off"?0:Date.now()+Number(level)*60000}
-    if(key==="THMS"||key==="CLMS"){state.mode=value==="off"?"off":value.startsWith("heating")?"warm":"cool";state.level=value==="off"?"off":value.endsWith("med")?"medium":value.split("_").pop();state.tempKnown=true}
-    if(key==="ACTS"){if(value==="head")state.head=Number(level);else state.footPosition=Number(level)}
-    if(key==="ACSP"){state.head=value==="flat"?0:null;state.footPosition=value==="flat"?0:null}
+    if((key==="THMG"&&backend[side]==="heidi")||(key==="CLMG"&&backend[side]==="frosty")){
+      const raw=replyValues(reply)[0];
+      state.mode=raw.startsWith("heating")?"warm":raw.startsWith("cooling")?"cool":"off";
+      state.level=raw.endsWith("med")?"medium":raw.split("_").pop();
+      if(state.mode==="off")state.level="off";
+      state.tempKnown=true;
+      log("TEMP","Bed reported "+side+" "+state.mode+" "+state.level+" via "+key);
+    }
+    if(key==="ACTS"){
+      if(value==="head")state.head=Number(level);
+      else for(const physicalSide of sides)sideUI[physicalSide].footPosition=Number(level);
+    }
+    if(key==="ACSP"){
+      for(const physicalSide of sides)sideUI[physicalSide].footPosition=value==="flat"?0:null;
+      state.head=value==="flat"?0:null;
+    }
   }
   if(key==="UBLS")lastLight=side;
   render();
 });
+document.addEventListener("bed-reply",({detail:{text,reply}})=>{
+  if(bridgeMode||!reply.startsWith("PASS:")||!text.startsWith("THMS ")&&!text.startsWith("CLMS "))return;
+  for(const side of sides)identifyThermal(side).then(module=>send(module==="frosty"?"CLMG":"THMG",side)).catch(fail);
+});
 document.addEventListener("bridge-status",({detail:data})=>{
+  if(data.movementStatus)$("movementReading").textContent=data.movementStatus;
   for(const side of sides){
     const incoming=data[side],state=sideUI[side];
     state.mode=incoming.mode;state.level=incoming.level;state.foot=incoming.foot;

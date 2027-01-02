@@ -139,13 +139,13 @@ import Darwin
                   let minutes = Int(a[2]), (0...600).contains(minutes) else { return false }
             bed.send(command.key, a[0], a[1], a[2])
         case "ACTS" where a.count == 3 && side(a[0]) && ["head", "foot"].contains(a[1]) && ["0", "100"].contains(a[2]):
-            bed.send("ACTS", a[0], a[1], a[2])
+            bed.beginMovementHold(BedSide(rawValue: a[0])!, actuator: a[1], up: a[2] == "100")
         case "ACSP" where a.count == 3 && side(a[0]) && ["flat", "zero_g", "snore", "watch_tv", "read"].contains(a[1]) && a[2] == "0":
             bed.send("ACSP", a[0], a[1], a[2])
         case "UBLS" where a.count == 2 && level(a[0]):
             guard let minutes = Int(a[1]), (0...360).contains(minutes) else { return false }
             bed.send("UBLS", a[0], a[1])
-        case "ACHA" where a.isEmpty: bed.stopMovement()
+        case "ACHA" where a.isEmpty: bed.releaseMovementOrStop()
         default: return false
         }
         return true
@@ -161,6 +161,7 @@ import Darwin
              "backend": state.thermalBackend.map { $0 as Any } ?? NSNull()]
         }
         return ["connected": bed.connected, "status": bed.status,
+                "movementStatus": bed.movementStatus,
                 "left": side(bed.visual.left, bed.state.left),
                 "right": side(bed.visual.right, bed.state.right),
                 "light": bed.visual.light?.rawValue as Any? ?? NSNull(),

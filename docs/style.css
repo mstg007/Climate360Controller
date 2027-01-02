@@ -27,6 +27,7 @@ section,details{background:var(--card);border:1px solid var(--line);border-radiu
 #bedDetails:not(.detail-firmness):not(.detail-temperature):not(.detail-foot) .section-title{display:none}
 #bedDetails:not(.detail-base) #baseSide{display:none}
 .danger{color:#FB7185}.move{touch-action:none;user-select:none;-webkit-user-select:none}
+.move.holding,.move:active{background:var(--accent)!important;border-color:var(--accent)!important;color:#000!important;box-shadow:0 0 0 3px #f59e0b55,0 0 18px #f59e0b88}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;font-size:.75rem}ul{padding-left:22px}form{display:flex;flex-wrap:wrap;gap:8px}form label{margin:0}footer{display:none}
 .tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,760px);display:flex;background:#000000;border-top:1px solid var(--line);padding:8px 8px max(8px,env(safe-area-inset-bottom));z-index:5}
 .tabbar button{flex:1;border:0;background:transparent;color:var(--muted);font-size:.7rem;display:flex;align-items:center;flex-direction:column;gap:2px;padding:3px;min-height:45px}.tabbar button span{font-size:1.3rem;line-height:1.2}.tabbar button[aria-current]{color:var(--accent)}

@@ -277,6 +277,10 @@ $("connect").onclick=connect; $("quickConnect").onclick=connect; $("disconnect")
 $("pressure").checked=pressure; $("pressure").onchange=()=>{pressure=$("pressure").checked;store.set("pressure",pressure);};
 $("rebalance").onclick=()=>sides.forEach(side=>rebalance(side));
 function stop(){
+  if(bridgeMode){
+    send("ACHA").catch(fail);
+    return;
+  }
   // Drop queued movements before sending the stop. An in-flight frame must finish first.
   const discarded=queue.filter(item=>item.text.startsWith("ACTS "));
   queue=queue.filter(item=>!item.text.startsWith("ACTS "));
