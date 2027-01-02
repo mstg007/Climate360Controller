@@ -364,13 +364,14 @@ enum BedSetupPhase: String, Equatable {
             }
             verificationPending = false
             ready = true; connected = true
+            lastError = nil
             transition(.ready, "Connected to \(FuzionConstants.localName)")
             append("INFO", "Decoded bed reply to SNCG left; control is ready")
             HealthKitSleepManager.shared.restoreRecoveryIfExpired()
             if let peripheral { UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: savedID); hasSavedBed = true }
             for side in BedSide.allCases {
                 send("THPG", side.rawValue); send("CLPG", side.rawValue); send("FWPG", side.rawValue)
-                send("SNCG", side.rawValue); send("THMG", side.rawValue); send("CLMG", side.rawValue); send("FWTG", side.rawValue)
+                send("SNCG", side.rawValue)
             }
             send("UBLG")
         }
@@ -383,7 +384,16 @@ enum BedSetupPhase: String, Equatable {
                 movementAccepted == false ? "Move got FAIL before release; stop sent" :
                 "Reply after stop request; move result unknown"
         }
-        if response.hasPrefix("FAIL:") { lastError = response; return }
+        if response.hasPrefix("FAIL:") {
+            let rejected = currentCommand ?? "unknown command"
+            append("ERROR", "Bed rejected \(rejected): \(response)")
+            // Presence probes are optional; a missing accessory must not look like a lost connection.
+            let key = rejected.split(separator: " ").first.map(String.init) ?? ""
+            if !["THPG", "CLPG", "FWPG"].contains(key) {
+                lastError = "Bed rejected \(rejected): \(response)"
+            }
+            return
+        }
         guard let command = currentCommand, response.hasPrefix("PASS:") else { return }
         let parts = command.split(separator: " ").map(String.init)
         let values = response.replacingOccurrences(of: "PASS:ACK", with: "").replacingOccurrences(of: "PASS:", with: "").split(separator: " ").map(String.init)
@@ -430,12 +440,24 @@ enum BedSetupPhase: String, Equatable {
             }
             if bedSide == .left { visual.left = preview } else { visual.right = preview }
         }
-        if parts.first == "THPG", values.first == "true" { if side == "left" { state.left.thermalBackend = "heidi" } else { state.right.thermalBackend = "heidi" } }
-        if parts.first == "CLPG", values.first == "true" {
-            if side == "left" && state.left.thermalBackend == nil { state.left.thermalBackend = "frosty" }
-            if side == "right" && state.right.thermalBackend == nil { state.right.thermalBackend = "frosty" }
+        if parts.first == "THPG", ["true", "1"].contains(values.first ?? "") {
+            if side == "left" { state.left.thermalBackend = "heidi" } else { state.right.thermalBackend = "heidi" }
+            send("THMG", side)
         }
-        if parts.first == "FWPG", let first = values.first { if side == "left" { state.left.footWarmerAvailable = first != "0" } else { state.right.footWarmerAvailable = first != "0" } }
+        if parts.first == "CLPG", ["true", "1"].contains(values.first ?? "") {
+            let backend = side == "left" ? state.left.thermalBackend : state.right.thermalBackend
+            if backend == nil {
+                if side == "left" { state.left.thermalBackend = "frosty" }
+                else { state.right.thermalBackend = "frosty" }
+                send("CLMG", side)
+            }
+        }
+        if parts.first == "FWPG", let first = values.first {
+            let available = ["true", "1"].contains(first)
+            if side == "left" { state.left.footWarmerAvailable = available }
+            else { state.right.footWarmerAvailable = available }
+            if available { send("FWTG", side) }
+        }
         if parts.first == "SNCG", values.count >= 3, let sideValue = BedSide(rawValue: side), let ambient = Int(values[1]), let target = Int(values[2]) {
             if sideValue == .left { state.left.firmness = target; state.left.ambientFirmness = ambient; state.left.firmnessAdjusting = values[0] == "1" }
             else { state.right.firmness = target; state.right.ambientFirmness = ambient; state.right.firmnessAdjusting = values[0] == "1" }
