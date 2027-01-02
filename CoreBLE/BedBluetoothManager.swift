@@ -25,6 +25,8 @@ enum BedSetupPhase: String, Equatable {
     @Published var log: [BLELogEntry] = []
     @Published var simulation = false
     @Published var lastError: String?
+    @Published private(set) var movementStatus = ""
+    @Published private(set) var movementSide: BedSide?
     var writeDelay: TimeInterval = 0.1
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -47,6 +49,9 @@ enum BedSetupPhase: String, Equatable {
     private var busy = false
     private var writingFrame = false
     private var urgentStopRequested = false
+    private var heldMovementCommand: String?
+    private var heldMovementWasSent = false
+    private var movementAccepted: Bool?
     private var commandGeneration = 0
     private var currentCommand: String?
     private var awaitingReply = false
@@ -169,6 +174,9 @@ enum BedSetupPhase: String, Equatable {
         transportReady = false; verificationPending = false
         readbackActive = false
         queue.removeAll(); busy = false; writingFrame = false; urgentStopRequested = false
+        heldMovementCommand = nil; heldMovementWasSent = false
+        movementAccepted = nil
+        movementStatus = "Bed disconnected"; movementSide = nil
         commandGeneration += 1; currentCommand = nil; awaitingReply = false; readBuffer.removeAll()
         hintTimeout?.cancel(); status = message
         visual = BedVisualState()
@@ -184,12 +192,20 @@ enum BedSetupPhase: String, Equatable {
     }
     private func pump() {
         guard !busy, !queue.isEmpty else { return }
+        // Once a held move has been transmitted, keep the channel free for its stop.
+        if heldMovementCommand != nil, heldMovementWasSent { return }
         busy = true
         writingFrame = true
         commandGeneration += 1
         let generation = commandGeneration
         let text = queue.removeFirst()
         currentCommand = text
+        if text.hasPrefix("ACTS "), heldMovementCommand != text {
+            currentCommand = nil; busy = false; writingFrame = false
+            append("MOVE", "Discarded movement after button release")
+            pump()
+            return
+        }
         if simulation {
             append("SIM TX", text)
             currentCommand = nil; busy = false; writingFrame = false; pump(); return
@@ -199,10 +215,15 @@ enum BedSetupPhase: String, Equatable {
         let chunkSize = max(1, peripheral.maximumWriteValueLength(for: .withoutResponse))
         Task { @MainActor in
             for start in stride(from: 0, to: frame.count, by: chunkSize) {
-                guard transportReady, generation == commandGeneration else { currentCommand = nil; busy = false; writingFrame = false; return }
+                guard transportReady, generation == commandGeneration else { return }
                 let chunk = frame.subdata(in: start..<min(start + chunkSize, frame.count))
                 append("TX", "\(bamkey.uuid): \(FuzionProtocolCodec.hex(chunk))  [\(text)]")
                 peripheral.writeValue(chunk, for: bamkey, type: .withoutResponse)
+                if text.hasPrefix("ACTS "), !heldMovementWasSent {
+                    heldMovementWasSent = true
+                    movementStatus = "Move command sent; release to request stop"
+                    append("MOVE", "\(text): frame started")
+                }
                 if start + chunkSize < frame.count { try? await Task.sleep(nanoseconds: 50_000_000) }
             }
             writingFrame = false
@@ -214,7 +235,10 @@ enum BedSetupPhase: String, Equatable {
                 if !Task.isCancelled && awaitingReply && generation == commandGeneration {
                     let message = "No bed response for \(text)"
                     if verificationPending { failSetup(message) }
-                    else { lastError = message; finishCommand() }
+                    else {
+                        if text.hasPrefix("ACTS ") || text.hasPrefix("ACHA") { movementStatus = "No bed acknowledgement; check the base" }
+                        lastError = message; finishCommand()
+                    }
                 }
             }
         }
@@ -258,8 +282,43 @@ enum BedSetupPhase: String, Equatable {
         send("PSNS", side.rawValue, String(value))
     }
     func preset(_ side: BedSide, _ preset: BedPreset) { send("ACSP", side.rawValue, preset.rawValue, "0") }
-    func move(_ side: BedSide, actuator: String, up: Bool) { send("ACTS", side.rawValue, actuator, up ? "100" : "0") }
-    func stopMovement() {
+    func beginMovementHold(_ side: BedSide, actuator: String, up: Bool) {
+        guard ready else { movementStatus = "Bed is not ready"; movementSide = side; return }
+        guard heldMovementCommand == nil else { return }
+        do {
+            let text = try FuzionProtocolCodec.command("ACTS", [side.rawValue, actuator, up ? "100" : "0"])
+            heldMovementCommand = text
+            heldMovementWasSent = false
+            movementAccepted = nil
+            movementSide = side
+            movementStatus = busy ? "Waiting for bed; keep holding" : "Sending move command…"
+            append("MOVE", "\(text): queued while button held")
+            queue.insert(text, at: 0)
+            pump()
+        } catch { movementStatus = "Could not prepare movement"; lastError = error.localizedDescription }
+    }
+    func endMovementHold() {
+        guard let heldMovementCommand else { return }
+        self.heldMovementCommand = nil
+        queue.removeAll { $0 == heldMovementCommand }
+        if heldMovementWasSent {
+            movementStatus = "Stop requested; check the bed"
+            append("MOVE", "Movement frame sent; sending stop on release")
+            stopMovement(preserveMoveResult: true)
+        } else {
+            movementStatus = "Released before move was sent; bed stayed still"
+            append("MOVE", "Movement canceled before transmission")
+            if currentCommand == heldMovementCommand {
+                commandGeneration += 1
+                currentCommand = nil; busy = false; writingFrame = false
+                pump()
+            }
+        }
+        heldMovementWasSent = false
+    }
+    func stopMovement(preserveMoveResult: Bool = false) {
+        heldMovementCommand = nil
+        if !preserveMoveResult { movementAccepted = nil }
         queue.removeAll()
         urgentStopRequested = true
         if !writingFrame { preemptForStop() }
@@ -294,6 +353,15 @@ enum BedSetupPhase: String, Equatable {
                 send("SNCG", side.rawValue); send("THMG", side.rawValue); send("CLMG", side.rawValue); send("FWTG", side.rawValue)
             }
             send("UBLG")
+        }
+        if let command = currentCommand, command.hasPrefix("ACTS ") {
+            movementAccepted = response.hasPrefix("PASS:")
+            movementStatus = response.hasPrefix("PASS:") ? "Move request got PASS; release to stop" : "Move request got \(response)"
+            append("MOVE", "\(command): \(response)")
+        } else if currentCommand?.hasPrefix("ACHA") == true {
+            movementStatus = movementAccepted == true ? "Move got PASS before release; stop sent; position unverified" :
+                movementAccepted == false ? "Move got FAIL before release; stop sent" :
+                "Reply after stop request; move result unknown"
         }
         if response.hasPrefix("FAIL:") { lastError = response; return }
         guard let command = currentCommand, response.hasPrefix("PASS:") else { return }

@@ -171,8 +171,9 @@ private struct SideControlsView: View {
     private var positionCard: some View {
         card("Side Position & Elevation", "bed.double") {
             BasePreview(head: visual.head, foot: visual.footPosition)
-            Text(visual.head == nil || visual.footPosition == nil ? "Position not reported" : "Last commanded position")
+            Text(visual.head == nil || visual.footPosition == nil ? "Live position not available" : "Last commanded position")
                 .font(.caption).foregroundStyle(.secondary)
+            if bed.movementSide == side { Text(bed.movementStatus).font(.caption.bold()).foregroundStyle(BergerPalette.amber) }
             HStack {
                 action("Flat", "bed.double") { bed.preset(side, .flat) }
                 action("Zero G", "figure.seated") { bed.preset(side, .zeroG) }
@@ -229,7 +230,7 @@ private struct SideControlsView: View {
             .font(.headline).frame(maxWidth: .infinity, minHeight: 56)
             .background(BergerPalette.border, in: RoundedRectangle(cornerRadius: 12))
             .onLongPressGesture(minimumDuration: 0.05, maximumDistance: 40, pressing: { pressing in
-                if pressing { bed.move(side, actuator: part, up: up) } else { bed.stopMovement() }
+                if pressing { bed.beginMovementHold(side, actuator: part, up: up) } else { bed.endMovementHold() }
             }, perform: {})
             .accessibilityLabel("\(title), hold to move")
     }
